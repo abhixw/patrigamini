@@ -1,11 +1,10 @@
 const request = require('supertest');
-const Anthropic = require('@anthropic-ai/sdk');
 const app = require('../src/app');
 const llm = require('../src/services/llm');
 const { createTestTrain, nextRunningDate } = require('./helpers');
 
-// The real Claude API is never called in tests: llm.extractSearch is replaced with a mock
-// that returns what Claude would return for the query.
+// The real Groq API is never called in tests: llm.extractSearch is replaced with a mock
+// that returns what the model would return for the query.
 const aiSearch = (query) => request(app).post('/api/ai/search').send({ query });
 
 describe('AI search', () => {
@@ -37,13 +36,13 @@ describe('AI search', () => {
       missing: [],
       complete: true,
     });
-    // Claude receives the query, today's date and the list of real stations.
+    // The model receives the query, today's date and the list of real stations.
     expect(spy).toHaveBeenCalledWith(
       expect.objectContaining({ stations: ['Delhi', 'Mumbai'], todayIso: expect.any(String) })
     );
   });
 
-  it('caches answers so the same question does not call Claude twice', async () => {
+  it('caches answers so the same question does not call the model twice', async () => {
     const spy = jest.spyOn(llm, 'extractSearch').mockResolvedValue({
       from: 'Delhi', to: 'Mumbai', date, passengers: 0, classType: 'ANY',
     });
@@ -85,21 +84,24 @@ describe('AI search', () => {
   });
 
   it('returns 503 with a clear message when no API key is configured', async () => {
-    jest.spyOn(llm, 'extractSearch').mockRejectedValue(new Anthropic.CredentialsError('no key'));
+    // Not mocked: GROQ_API_KEY is not set in tests, so the real module refuses before any network call.
+    const saved = process.env.GROQ_API_KEY;
+    delete process.env.GROQ_API_KEY;
 
     const res = await aiSearch('Delhi to Mumbai tomorrow');
+    if (saved) process.env.GROQ_API_KEY = saved;
 
     expect(res.status).toBe(503);
     expect(res.body.error.message).toMatch(/not configured/);
   });
 
-  it('returns 422 when the model declines the request', async () => {
-    const refusal = Object.assign(new Error('declined'), { code: 'AI_REFUSED' });
-    jest.spyOn(llm, 'extractSearch').mockRejectedValue(refusal);
+  it('returns 502 when the model answer is not valid JSON', async () => {
+    jest.spyOn(llm, 'extractSearch').mockRejectedValue(new SyntaxError('Unexpected token'));
 
-    const res = await aiSearch('something that is not a train search');
+    const res = await aiSearch('Delhi to Mumbai tomorrow');
 
-    expect(res.status).toBe(422);
+    expect(res.status).toBe(502);
+    expect(res.body.error.message).not.toMatch(/Unexpected token/); // no internals leaked
   });
 
   it('rate-limits each client to 10 AI searches per minute', async () => {

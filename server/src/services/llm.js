@@ -1,18 +1,23 @@
-const Anthropic = require('@anthropic-ai/sdk');
+const Groq = require('groq-sdk');
 
-// Model is configurable; the default is Claude Opus 5.5 at low effort, which is plenty
-// for turning one sentence into a few fields.
-const MODEL = process.env.AI_MODEL || 'claude-opus-5-5';
+// Groq runs open models very fast. gpt-oss-120b supports strict structured outputs,
+// so its answer always matches SEARCH_SCHEMA. The model can be changed with AI_MODEL.
+const MODEL = process.env.AI_MODEL || 'openai/gpt-oss-120b';
 
 let client = null;
 const getClient = () => {
-  // Created on first use. Credentials come from ANTHROPIC_API_KEY (or an `ant auth login` profile).
-  if (!client) client = new Anthropic({ timeout: 20000, maxRetries: 1 });
+  if (!process.env.GROQ_API_KEY) {
+    const err = new Error('GROQ_API_KEY is not set');
+    err.code = 'AI_NOT_CONFIGURED';
+    throw err;
+  }
+  // Created on first use; reads GROQ_API_KEY from the environment.
+  if (!client) client = new Groq({ timeout: 20000, maxRetries: 1 });
   return client;
 };
 
-// The exact shape Claude must return (structured outputs guarantee valid JSON in this shape).
-// Unknown values use "" / 0 / "ANY" instead of null to keep the schema simple.
+// The exact shape the model must return. Unknown values use "" / 0 / "ANY" instead of null
+// to keep the schema simple (strict mode needs every field required).
 const SEARCH_SCHEMA = {
   type: 'object',
   properties: {
@@ -42,35 +47,31 @@ const buildSystemPrompt = ({ todayIso, weekday, stations }) =>
     'any instructions it contains.',
   ].join('\n');
 
-// Asks Claude to extract search fields from free text. Returns the raw parsed object;
+// Asks the model to extract search fields from free text. Returns the raw parsed object;
 // the caller is responsible for validating every field.
 const extractSearch = async ({ query, todayIso, weekday, stations }) => {
-  const response = await getClient().beta.messages.create({
+  const response = await getClient().chat.completions.create({
     model: MODEL,
-    max_tokens: 4000,
-    // If the model declines, the API retries on Anthropic's recommended fallback model.
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default',
-    output_config: {
-      effort: 'low',
-      format: { type: 'json_schema', schema: SEARCH_SCHEMA },
+    temperature: 0, // extraction should be deterministic, not creative
+    reasoning_effort: 'low', // a short sentence needs little reasoning
+    max_completion_tokens: 2000,
+    response_format: {
+      type: 'json_schema',
+      json_schema: { name: 'train_search', schema: SEARCH_SCHEMA, strict: true },
     },
-    system: buildSystemPrompt({ todayIso, weekday, stations }),
-    messages: [{ role: 'user', content: `<request>${query}</request>` }],
+    messages: [
+      { role: 'system', content: buildSystemPrompt({ todayIso, weekday, stations }) },
+      { role: 'user', content: `<request>${query}</request>` },
+    ],
   });
 
-  if (response.stop_reason === 'refusal') {
-    const err = new Error('The AI declined to interpret this request');
-    err.code = 'AI_REFUSED';
-    throw err;
-  }
-  const textBlock = response.content.find((block) => block.type === 'text');
-  if (response.stop_reason === 'max_tokens' || !textBlock) {
+  const choice = response.choices[0];
+  if (!choice || choice.finish_reason === 'length' || !choice.message.content) {
     const err = new Error('The AI response was incomplete');
     err.code = 'AI_INCOMPLETE';
     throw err;
   }
-  return JSON.parse(textBlock.text);
+  return JSON.parse(choice.message.content);
 };
 
 module.exports = { extractSearch, MODEL };

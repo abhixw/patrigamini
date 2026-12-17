@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const Anthropic = require('@anthropic-ai/sdk');
+const Groq = require('groq-sdk');
 const llm = require('./llm');
 const trainService = require('./trainService');
 const ApiError = require('../utils/ApiError');
@@ -49,20 +49,17 @@ const sanitize = (raw, stations) => {
 
 // Turns SDK and model errors into API errors the client can show. Most specific first.
 const toApiError = (err) => {
-  if (err instanceof Anthropic.CredentialsError || err instanceof Anthropic.AuthenticationError) {
+  if (err.code === 'AI_NOT_CONFIGURED' || err instanceof Groq.AuthenticationError) {
     return new ApiError(503, 'AI search is not configured on this server. Use the search form instead.');
   }
-  if (err instanceof Anthropic.RateLimitError) {
+  if (err instanceof Groq.RateLimitError) {
     return new ApiError(503, 'AI search is busy right now. Please try again in a moment.');
   }
-  if (err instanceof Anthropic.APIConnectionError) {
+  if (err instanceof Groq.APIConnectionError) {
     return new ApiError(503, 'AI search is unreachable right now. Use the search form instead.');
   }
-  if (err instanceof Anthropic.APIError) {
+  if (err instanceof Groq.APIError) {
     return new ApiError(502, 'AI search failed. Please try again or use the search form.');
-  }
-  if (err.code === 'AI_REFUSED') {
-    return new ApiError(422, 'Sorry, that could not be understood as a train search.');
   }
   if (err.code === 'AI_INCOMPLETE' || err instanceof SyntaxError) {
     return new ApiError(502, 'AI search returned an unexpected answer. Please try again.');
