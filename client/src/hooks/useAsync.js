@@ -23,8 +23,8 @@ export default function useAsync(asyncFn, deps) {
     return () => {
       current = false;
     };
-    // asyncFn is recreated on every render; the caller lists what it really depends on.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // asyncFn is a new function on every render, so it is not a dependency;
+    // the caller passes the values it really depends on in `deps`.
   }, [...deps, reloadCount]);
 
   const reload = useCallback(() => setReloadCount((count) => count + 1), []);

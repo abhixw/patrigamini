@@ -58,7 +58,6 @@ export default function SearchForm({ initialValues, onSearch, submitLabel = 'Sea
             autoComplete="off"
             value={values.from}
             onChange={handleChange}
-            aria-invalid={Boolean(errors.from)}
           />
         </Field>
         <Field id="to" label="To" error={errors.to}>
@@ -70,7 +69,6 @@ export default function SearchForm({ initialValues, onSearch, submitLabel = 'Sea
             autoComplete="off"
             value={values.to}
             onChange={handleChange}
-            aria-invalid={Boolean(errors.to)}
           />
         </Field>
         <Field id="date" label="Date of journey" error={errors.date}>
@@ -82,7 +80,6 @@ export default function SearchForm({ initialValues, onSearch, submitLabel = 'Sea
             max={maxBookingDateIso()}
             value={values.date}
             onChange={handleChange}
-            aria-invalid={Boolean(errors.date)}
           />
         </Field>
       </div>

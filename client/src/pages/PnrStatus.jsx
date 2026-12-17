@@ -97,19 +97,17 @@ export default function PnrStatus() {
     <>
       <h1>PNR status</h1>
       <form className="card" onSubmit={handleLookup} noValidate>
-        <div className="form-grid">
+        <div className="form-grid narrow">
           <Field id="pnr" label="PNR number" error={inputError} hint="The 10-digit number from your booking">
             <input
               id="pnr"
               inputMode="numeric"
-              maxLength={10}
               placeholder="e.g. 4829301756"
               value={input}
               onChange={(e) => {
-                setInput(e.target.value.replace(/\D/g, ''));
+                setInput(e.target.value.replace(/\D/g, '').slice(0, 10));
                 setInputError('');
               }}
-              aria-invalid={Boolean(inputError)}
             />
           </Field>
         </div>

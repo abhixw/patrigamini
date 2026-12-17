@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import AdminNav from '../../components/AdminNav';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import ErrorMessage from '../../components/ErrorMessage';
@@ -11,11 +11,18 @@ import { formatFare, formatRunningDays } from '../../utils/format';
 
 export default function TrainList() {
   const location = useLocation();
+  const navigate = useNavigate();
   const { data: trains, error, loading, reload, setData } = useAsync(() => listTrains(), []);
   const [toDelete, setToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
   const [notice, setNotice] = useState(location.state?.notice || '');
+
+  // The "Train saved" notice comes in router state. Clear it from history straight away,
+  // so refreshing the page doesn't show the same notice again.
+  useEffect(() => {
+    if (location.state?.notice) navigate(location.pathname, { replace: true, state: null });
+  }, [location, navigate]);
 
   const handleDelete = async () => {
     setDeleting(true);
@@ -75,7 +82,7 @@ export default function TrainList() {
                 <td>{formatRunningDays(t.runningDays)}</td>
                 <td>
                   {t.classes.map((c) => (
-                    <div key={c.type}>
+                    <div key={c.type} className="nowrap">
                       {c.type}: {c.totalSeats} seats · {formatFare(c.fare)}
                     </div>
                   ))}

@@ -21,9 +21,9 @@ const errorHandler = (err, req, res, next) => {
     }));
   } else if (err.code === 11000) {
     statusCode = 409;
-    message = 'Duplicate key error';
     const field = Object.keys(err.keyValue || {}).join(', ');
-    details = [{ path: field, message: `Duplicate value for field: ${field}` }];
+    message = `A record with this ${field} already exists`;
+    details = [{ path: field, message: `This ${field} is already in use` }];
   } else if (err instanceof ApiError) {
     statusCode = err.statusCode;
     message = err.message;

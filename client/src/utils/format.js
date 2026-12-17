@@ -24,3 +24,11 @@ export const fieldErrorsFromApi = (details = []) =>
     if (key && !errors[key]) errors[key] = message;
     return errors;
   }, {});
+
+// Keeps digits only. A pasted "+91 98765 43210" or "098765 43210" loses its prefix,
+// and the result is limited to 10 digits.
+export const toPhoneDigits = (value) => {
+  const digits = value.replace(/\D/g, '');
+  const withoutPrefix = digits.length > 10 ? digits.replace(/^(91|0)/, '') : digits;
+  return withoutPrefix.slice(0, 10);
+};

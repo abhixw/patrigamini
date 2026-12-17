@@ -282,6 +282,18 @@ a {
 
 /* ---------- Forms ---------- */
 
+.form-grid.narrow {
+  max-width: 360px;
+}
+
+fieldset.spaced {
+  margin-top: var(--space-4);
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
 .form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -607,7 +619,7 @@ tr:last-child td {
 
 .details-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: var(--space-3) var(--space-6);
   margin-bottom: var(--space-4);
 }

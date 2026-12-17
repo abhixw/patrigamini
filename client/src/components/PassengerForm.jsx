@@ -39,7 +39,6 @@ export default function PassengerForm({ passengers, errors, maxPassengers, onCha
               maxLength={50}
               autoComplete="off"
               onChange={(e) => onChange(i, 'name', e.target.value)}
-              aria-invalid={Boolean(errors[`passengers.${i}.name`])}
             />
           </Field>
           <Field id={`p${i}-age`} label="Age" error={errors[`passengers.${i}.age`]}>
@@ -51,7 +50,6 @@ export default function PassengerForm({ passengers, errors, maxPassengers, onCha
               max="120"
               value={p.age}
               onChange={(e) => onChange(i, 'age', e.target.value)}
-              aria-invalid={Boolean(errors[`passengers.${i}.age`])}
             />
           </Field>
           <Field id={`p${i}-gender`} label="Gender" error={errors[`passengers.${i}.gender`]}>
@@ -59,7 +57,6 @@ export default function PassengerForm({ passengers, errors, maxPassengers, onCha
               id={`p${i}-gender`}
               value={p.gender}
               onChange={(e) => onChange(i, 'gender', e.target.value)}
-              aria-invalid={Boolean(errors[`passengers.${i}.gender`])}
             >
               <option value="">Select</option>
               <option value="Male">Male</option>
@@ -67,15 +64,16 @@ export default function PassengerForm({ passengers, errors, maxPassengers, onCha
               <option value="Other">Other</option>
             </select>
           </Field>
-          <button
-            type="button"
-            className="btn btn-ghost btn-small row-action"
-            onClick={() => onRemove(i)}
-            disabled={passengers.length === 1}
-            aria-label={`Remove passenger ${i + 1}`}
-          >
-            Remove
-          </button>
+          {passengers.length > 1 && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-small row-action"
+              onClick={() => onRemove(i)}
+              aria-label={`Remove passenger ${i + 1}`}
+            >
+              Remove
+            </button>
+          )}
         </div>
       ))}
       <button

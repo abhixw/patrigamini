@@ -7,7 +7,7 @@ import ErrorMessage from '../components/ErrorMessage';
 import useAsync from '../hooks/useAsync';
 import { getTrain, searchTrains } from '../api/trains';
 import { createBooking } from '../api/bookings';
-import { CLASS_LABELS, fieldErrorsFromApi, formatFare } from '../utils/format';
+import { CLASS_LABELS, fieldErrorsFromApi, formatFare, toPhoneDigits } from '../utils/format';
 import { formatJourneyDate } from '../utils/date';
 
 const MAX_PASSENGERS = 6;
@@ -164,7 +164,7 @@ export default function BookTicket() {
             onAdd={addPassenger}
             onRemove={removePassenger}
           />
-          <div className="form-grid">
+          <div className="form-grid narrow">
             <Field
               id="contactPhone"
               label="Contact mobile number"
@@ -175,14 +175,12 @@ export default function BookTicket() {
                 id="contactPhone"
                 type="tel"
                 inputMode="numeric"
-                maxLength={10}
                 autoComplete="tel-national"
                 value={contactPhone}
                 onChange={(e) => {
-                  setContactPhone(e.target.value.replace(/\D/g, ''));
+                  setContactPhone(toPhoneDigits(e.target.value));
                   setFieldErrors((prev) => ({ ...prev, contactPhone: undefined }));
                 }}
-                aria-invalid={Boolean(fieldErrors.contactPhone)}
               />
             </Field>
           </div>

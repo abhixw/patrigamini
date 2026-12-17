@@ -140,7 +140,6 @@ export default function TrainForm({ train, onSubmit, submitLabel }) {
             maxLength={5}
             value={values.trainNumber}
             onChange={handleChange}
-            aria-invalid={Boolean(errors.trainNumber)}
           />
         </Field>
         <Field id="name" label="Train name" error={errors.name}>
@@ -150,7 +149,6 @@ export default function TrainForm({ train, onSubmit, submitLabel }) {
             maxLength={100}
             value={values.name}
             onChange={handleChange}
-            aria-invalid={Boolean(errors.name)}
           />
         </Field>
         <Field id="source" label="Source" error={errors.source}>
@@ -159,7 +157,6 @@ export default function TrainForm({ train, onSubmit, submitLabel }) {
             name="source"
             value={values.source}
             onChange={handleChange}
-            aria-invalid={Boolean(errors.source)}
           />
         </Field>
         <Field id="destination" label="Destination" error={errors.destination}>
@@ -168,7 +165,6 @@ export default function TrainForm({ train, onSubmit, submitLabel }) {
             name="destination"
             value={values.destination}
             onChange={handleChange}
-            aria-invalid={Boolean(errors.destination)}
           />
         </Field>
         <Field id="departureTime" label="Departure time" error={errors.departureTime}>
@@ -178,7 +174,6 @@ export default function TrainForm({ train, onSubmit, submitLabel }) {
             type="time"
             value={values.departureTime}
             onChange={handleChange}
-            aria-invalid={Boolean(errors.departureTime)}
           />
         </Field>
         <Field id="arrivalTime" label="Arrival time" error={errors.arrivalTime}>
@@ -188,12 +183,11 @@ export default function TrainForm({ train, onSubmit, submitLabel }) {
             type="time"
             value={values.arrivalTime}
             onChange={handleChange}
-            aria-invalid={Boolean(errors.arrivalTime)}
           />
         </Field>
       </div>
 
-      <fieldset className={errors.runningDays ? 'has-error' : ''} style={{ marginTop: '1rem' }}>
+      <fieldset className="spaced">
         <legend>Running days</legend>
         <div className="checkbox-row">
           {WEEKDAYS.map((day) => (
@@ -237,7 +231,6 @@ export default function TrainForm({ train, onSubmit, submitLabel }) {
                 max="500"
                 value={c.totalSeats}
                 onChange={(e) => updateClass(i, 'totalSeats', e.target.value)}
-                aria-invalid={Boolean(errors[`classes.${i}.totalSeats`])}
               />
             </Field>
             <Field id={`class${i}-fare`} label="Fare (₹)" error={errors[`classes.${i}.fare`]}>
@@ -247,18 +240,18 @@ export default function TrainForm({ train, onSubmit, submitLabel }) {
                 min="1"
                 value={c.fare}
                 onChange={(e) => updateClass(i, 'fare', e.target.value)}
-                aria-invalid={Boolean(errors[`classes.${i}.fare`])}
               />
             </Field>
-            <button
-              type="button"
-              className="btn btn-ghost btn-small row-action"
-              onClick={() => removeClass(i)}
-              disabled={values.classes.length === 1}
-              aria-label={`Remove class ${c.type}`}
-            >
-              Remove
-            </button>
+            {values.classes.length > 1 && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-small row-action"
+                onClick={() => removeClass(i)}
+                aria-label={`Remove class ${c.type}`}
+              >
+                Remove
+              </button>
+            )}
           </div>
         ))}
         <button
