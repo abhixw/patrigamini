@@ -26,7 +26,11 @@ const randomFrom = (seed) => () => {
 };
 const random = randomFrom(SEED);
 const int = (min, max) => min + Math.floor(random() * (max - min + 1));
-const clock = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m) % 60).padStart(2, '0')}`;
+// Whole minutes first, so 23:59.7 becomes 00:00 of the next day and never 23:00.
+const clock = (m) => {
+  const whole = Math.round(m);
+  return `${String(Math.floor(whole / 60) % 24).padStart(2, '0')}:${String(whole % 60).padStart(2, '0')}`;
+};
 
 const generate = () => {
   const stations = [];
@@ -73,7 +77,7 @@ const generate = () => {
       if (i > 0) {
         const leg = distance(route[i - 1], station);
         km += leg;
-        minute += (leg / speed) * 60;
+        minute = Math.round(minute + Math.max(1, (leg / speed) * 60));
       }
       const fare = Math.round(km * 0.45 * premium);
       const stop = { station: station.name, fares: { SL: fare, '3A': Math.round(fare * 2.6) } };
@@ -164,6 +168,7 @@ const run = () => {
       searchMs: result.stats.searchMs,
       explored: result.stats.labelsExplored,
       created: result.stats.labelsCreated,
+      prunedByEstimate: result.stats.prunedByEstimate,
       spurSearches: result.stats.spurSearches,
       runs: result.stats.runs,
       events: result.stats.departureEvents,

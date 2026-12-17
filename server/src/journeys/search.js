@@ -16,10 +16,17 @@
 // fare and needs that leg's seats. Every edge moves time forward, so the graph has no cycles.
 //
 // LABELS. A label is one partial journey arriving at a node, with what it has used so far:
-// fare, number of trains (rides), first departure, total waiting, stations visited, train runs
-// used. The constraints (budget, number of changes, maximum wait, maximum duration, seats,
-// transfer time, never returning to a station, never re-boarding the same run) are applied
-// while the edges are generated, so a journey that breaks one is never built at all.
+// fare, number of trains (rides), first departure, total waiting, and the run it last left.
+// The constraints (budget, number of changes, maximum wait, maximum duration, seats, transfer
+// time) are applied while the edges are generated, so a journey that breaks one is never built.
+// Stepping straight back onto the run you just left is not an edge (staying on is the same
+// trip). Re-joining a run later IS allowed: getting off before a sold-out stretch, taking
+// another train, and boarding the first one again further on is a real way to travel.
+//
+// A journey that comes back to a station it already passed through is never better than the
+// same journey without the loop, so it is not ruled out during the search (doing that would
+// make partial journeys with different histories incomparable and the search explode); such
+// journeys are simply skipped when results are collected (see yen).
 
 const MinHeap = require('./heap');
 const { DAY, lowerBound } = require('./network');
@@ -44,8 +51,7 @@ const startLabel = () =>
     rides: 0,
     firstDeparture: null,
     wait: 0,
-    visited: [],
-    runs: [],
+    lastRun: null,
   });
 
 const isTarget = (ctx, label) => label.kind === AT_STATION && ctx.targets.has(label.station);
@@ -59,7 +65,7 @@ const legSeats = (ctx, run, leg) => {
 
 const board = (ctx, from, { run, stop, time }) => {
   const { query } = ctx;
-  if (from.runs.includes(run.key) || from.rides + 1 > ctx.maxRides) return null;
+  if (from.lastRun === run.key || from.rides + 1 > ctx.maxRides) return null;
   const firstDeparture = from.firstDeparture ?? time;
   if (time - firstDeparture > query.maxDurationMinutes) return null;
   const station = run.pattern.stops[stop].station;
@@ -75,8 +81,7 @@ const board = (ctx, from, { run, stop, time }) => {
     rides: from.rides + 1,
     firstDeparture,
     wait: from.kind === AT_STATION ? from.wait + (time - from.time) : from.wait,
-    visited: from.visited.includes(station) ? from.visited : [...from.visited, station],
-    runs: [...from.runs, run.key],
+    lastRun: null,
   });
 };
 
@@ -93,21 +98,18 @@ const rideLeg = (ctx, label) => {
   const arrival = run.base + next.arrival;
   if (arrival - label.firstDeparture > query.maxDurationMinutes) return [];
 
-  const shared = { prev: label, run, fare, rides: label.rides, firstDeparture: label.firstDeparture, wait: label.wait, runs: label.runs };
-  const result = [];
-  if (!label.visited.includes(next.station)) {
-    result.push(
-      makeLabel({
-        ...shared,
-        kind: AT_STATION,
-        edge: `a|${run.key}|${i + 1}`,
-        stop: i + 1,
-        station: next.station,
-        time: arrival,
-        visited: [...label.visited, next.station],
-      })
-    );
-  }
+  const shared = { prev: label, run, fare, rides: label.rides, firstDeparture: label.firstDeparture, wait: label.wait };
+  const result = [
+    makeLabel({
+      ...shared,
+      kind: AT_STATION,
+      edge: `a|${run.key}|${i + 1}`,
+      stop: i + 1,
+      station: next.station,
+      time: arrival,
+      lastRun: run.key,
+    }),
+  ];
   if (next.departure !== null) {
     result.push(
       makeLabel({
@@ -117,7 +119,7 @@ const rideLeg = (ctx, label) => {
         stop: i + 1,
         station: next.station,
         time: run.base + next.departure,
-        visited: label.visited,
+        lastRun: null,
       })
     );
   }
@@ -160,44 +162,93 @@ const expand = (ctx, label) => {
 
 // --- Pruning -----------------------------------------------------------------------------
 
-// BFS lower bound (network.trainsToTargets): the fewest trains still needed from this label.
-// For a passenger on board, any later stop of this run can be reached without a new train.
-const trainsStillNeeded = (ctx, label) => {
-  if (label.kind === AT_STATION) return ctx.hops[label.station];
-  if (label.kind === ON_BOARD) {
-    const { stops } = label.run.pattern;
-    let best = Infinity;
-    for (let j = label.stop + 1; j < stops.length; j += 1) best = Math.min(best, ctx.hops[stops[j].station]);
-    return best;
+// A* estimates: lower bounds on what a label still has to pay to reach a destination.
+// At a station they come from the timetable-free station graph (ctx.lower: reverse Dijkstra on
+// fares and on ride times; ctx.hops: BFS on the number of trains). On board, the passenger can
+// get off at any later stop of this run, so the bound is the best over those stops; computed
+// once per train pattern per search. None of them ever overestimates, and each grows by at
+// least the cost of every edge, so the search with them returns exactly what plain Dijkstra
+// returns, after exploring far fewer partial journeys.
+const onBoardEstimates = (ctx, pattern) => {
+  let estimates = ctx.boardEstimates.get(pattern);
+  if (estimates) return estimates;
+  const { stops } = pattern;
+  const { classType } = ctx.query;
+  const fare = [];
+  const time = [];
+  const rides = [];
+  let bestFare = Infinity;
+  let bestTime = Infinity;
+  let bestRides = Infinity;
+  for (let i = stops.length - 2; i >= 0; i -= 1) {
+    const next = stops[i + 1];
+    bestFare = Math.min(bestFare, next.fares[classType] + ctx.lower.fare[next.station]);
+    bestTime = Math.min(bestTime, next.arrival + ctx.lower.time[next.station]);
+    bestRides = Math.min(bestRides, ctx.hops[next.station]);
+    fare[i] = bestFare - stops[i].fares[classType];
+    time[i] = bestTime - stops[i].departure;
+    rides[i] = bestRides; // trains still needed after this one
   }
-  return 0;
+  estimates = { fare, time, rides };
+  ctx.boardEstimates.set(pattern, estimates);
+  return estimates;
 };
 
-const isSubset = (small, big) => small.every((item) => big.includes(item));
+const estimate = (ctx, label) => {
+  if (label.kind === AT_STATION) {
+    return { fare: ctx.lower.fare[label.station], time: ctx.lower.time[label.station], rides: ctx.hops[label.station] };
+  }
+  if (label.kind === ON_BOARD) {
+    const e = onBoardEstimates(ctx, label.run.pattern);
+    return { fare: e.fare[label.stop], time: e.time[label.stop], rides: e.rides[label.stop] };
+  }
+  return { fare: 0, time: 0, rides: 0 };
+};
+
+// The label as if it reached a destination at the estimated lowest cost.
+const projected = (label, est) => ({
+  fare: label.fare + est.fare,
+  time: label.time + est.time,
+  rides: label.rides + est.rides,
+  firstDeparture: label.firstDeparture,
+});
+
+// True if even the most optimistic finish breaks a limit (or no destination is reachable).
+const cannotFinish = (ctx, label, est) => {
+  const { query } = ctx;
+  if (!Number.isFinite(est.fare)) return true;
+  if (label.rides + est.rides > ctx.maxRides) return true;
+  if (query.maxBudget !== null && label.fare + est.fare > query.maxBudget) return true;
+  return label.firstDeparture !== null && label.time + est.time - label.firstDeparture > query.maxDurationMinutes;
+};
 
 // a dominates b (both at the same node) when every way b can continue is also open to a, at the
 // same or better cost for every objective: no more fare, no more trains, a first departure no
-// earlier (so less elapsed time), and no extra stations or runs it may not reuse.
+// earlier (so less elapsed time), and the same run just left (the one run it may not re-board
+// on the spot). The last condition is conservative: staying on that run is always at least as
+// good as getting off and back on, so it could be dropped in plain searches; it is kept so a
+// Yen spur search, which may have the "stay on" edge banned, never loses a journey.
 const dominates = (a, b) =>
   a.fare <= b.fare &&
   a.rides <= b.rides &&
   (a.firstDeparture ?? Infinity) >= (b.firstDeparture ?? Infinity) &&
-  isSubset(a.visited, b.visited) &&
-  isSubset(a.runs, b.runs);
+  a.lastRun === b.lastRun;
 
 const nodeKey = (label) =>
   label.kind === ON_BOARD ? `o|${label.run.key}|${label.stop}` : `t|${label.station}|${label.time}`;
 
 // --- Dijkstra ----------------------------------------------------------------------------
 
-// Label-setting Dijkstra: labels leave the queue in cost order, so the first one at a
+// Label-setting Dijkstra, ordered A*-style by cost so far plus the estimate (see above).
+// Labels leave the queue in cost order, so the first one at a
 // destination is the best journey for that objective (costs never decrease along an edge).
 // Because of the constraints, one label per node is not enough (a cheaper partial journey may
 // have used up its changes); a node keeps every label no other label there dominates.
 //
 // from:   the labels to start from (START, or a Yen spur node)
 // banned: edges that may not be taken as the first step from `from` (Yen)
-// bound:  skip labels costing more than this (a journey known to be feasible already costs this)
+// bound:  skip labels whose most optimistic finish costs more than this (a journey known to be
+//         feasible already costs this)
 const dijkstra = (ctx, objective, { from = [startLabel()], banned = null, bound = null } = {}) => {
   const cost = OBJECTIVES[objective];
   const { stats } = ctx;
@@ -206,7 +257,9 @@ const dijkstra = (ctx, objective, { from = [startLabel()], banned = null, bound 
   const dead = new WeakSet();
   const sources = new Set(from);
 
-  from.forEach((label) => heap.push({ ...label, cost: cost(label), seq: label.seq, original: label }));
+  from.forEach((label) =>
+    heap.push({ ...label, cost: cost(projected(label, estimate(ctx, label))), seq: label.seq, original: label })
+  );
 
   while (heap.size > 0) {
     const entry = heap.pop();
@@ -218,11 +271,12 @@ const dijkstra = (ctx, objective, { from = [startLabel()], banned = null, bound 
     for (const next of expand(ctx, label)) {
       stats.labelsCreated += 1;
       if (banned && sources.has(label) && banned.has(next.edge)) continue;
-      if (next.rides + trainsStillNeeded(ctx, next) > ctx.maxRides) {
-        stats.prunedByTrainsNeeded += 1;
+      const est = estimate(ctx, next);
+      if (cannotFinish(ctx, next, est)) {
+        stats.prunedByEstimate += 1;
         continue;
       }
-      next.cost = cost(next);
+      next.cost = cost(projected(next, est));
       if (bound && compareCost(next.cost, bound) > 0) {
         stats.prunedByBound += 1;
         continue;
@@ -298,7 +352,19 @@ const chainOf = (label) => {
 // The edges of a journey, and the train runs it uses (two journeys on the same trains that
 // only change at a different station count as the same train combination).
 const edgeSignature = (label) => chainOf(label).slice(1).map((l) => l.edge).join(' ');
-const runSequence = (label) => label.runs.join(' > ');
+const runSequence = (label) =>
+  chainOf(label)
+    .filter((l) => l.edge && l.edge.startsWith('b|'))
+    .map((l) => l.run.key)
+    .join(' > ');
+
+// True if the journey gets on or off at the same station twice (it goes round in a loop).
+const isLoop = (label) => {
+  const stations = chainOf(label)
+    .filter((l) => (l.edge && l.edge.startsWith('b|') && !l.prev.edge) || l.kind === AT_STATION)
+    .map((l) => l.station);
+  return new Set(stations).size !== stations.length;
+};
 
 // --- Yen's K shortest paths ----------------------------------------------------------------
 
@@ -308,12 +374,14 @@ const runSequence = (label) => label.runs.join(' > ');
 // best way on from the spur node. The best of all these candidates is the next path.
 //
 // Why this is valid with timetables: a label at the spur node carries the root's exact state
-// (time, fare, trains used, stations visited). From a given time at a given node, which
+// (time, fare, trains used, first departure, run just left). From a given time at a given node, which
 // trains can be caught does not depend on how you got there, so the spur search is an
 // ordinary search from that state. And as the graph has no cycles, every path is loopless.
 //
-// Paths are produced in cost order. A new path that uses the same train runs as an earlier
-// one (only changing at another station) is kept for generating spurs, but not returned again.
+// Paths are produced in cost order. A path that loops back to a station, or uses the same train
+// runs as an earlier result (only changing at another station), is kept for generating spurs
+// but not returned. As every non-looping path comes out in order, skipping the others still
+// gives exactly the best non-looping journeys.
 const ITERATIONS_PER_RESULT = 6; // safety cap on work; reported in stats when reached
 
 const yen = (ctx, objective, k) => {
@@ -322,8 +390,15 @@ const yen = (ctx, objective, k) => {
   if (!first) return [];
 
   const accepted = [first];
-  const results = [first];
-  const resultRuns = new Set([runSequence(first)]);
+  const results = [];
+  const resultRuns = new Set();
+  const collect = (label) => {
+    const runs = runSequence(label);
+    if (resultRuns.has(runs) || isLoop(label)) return;
+    resultRuns.add(runs);
+    results.push(label);
+  };
+  collect(first);
   const candidates = new MinHeap((a, b) => compareCost(cost(a), cost(b)) || a.seq - b.seq);
   const seen = new Set([edgeSignature(first)]);
   const chains = new Map([[first, chainOf(first)]]);
@@ -335,7 +410,7 @@ const yen = (ctx, objective, k) => {
     const bestByRuns = new Map();
     candidates.items.forEach((label) => {
       const runs = runSequence(label);
-      if (resultRuns.has(runs)) return;
+      if (resultRuns.has(runs) || isLoop(label)) return;
       const c = cost(label);
       if (!bestByRuns.has(runs) || compareCost(c, bestByRuns.get(runs)) < 0) bestByRuns.set(runs, c);
     });
@@ -373,11 +448,7 @@ const yen = (ctx, objective, k) => {
     if (!next) break;
     accepted.push(next);
     chains.set(next, chainOf(next));
-    const runs = runSequence(next);
-    if (!resultRuns.has(runs)) {
-      resultRuns.add(runs);
-      results.push(next);
-    }
+    collect(next);
   }
   return results;
 };
@@ -392,8 +463,9 @@ const enumerateJourneys = (ctx) => {
   const stack = [startLabel()];
   while (stack.length > 0) {
     const label = stack.pop();
-    if (isTarget(ctx, label)) found.push(label);
-    else stack.push(...expand(ctx, label));
+    if (isTarget(ctx, label)) {
+      if (!isLoop(label)) found.push(label);
+    } else stack.push(...expand(ctx, label));
   }
   return found;
 };
@@ -411,5 +483,6 @@ module.exports = {
   chainOf,
   edgeSignature,
   runSequence,
+  isLoop,
   legSeats,
 };

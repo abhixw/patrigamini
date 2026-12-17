@@ -283,10 +283,11 @@ describe('journey engine: SIMULATED Bengaluru -> Udaipur network', () => {
     });
   });
 
-  // Pruning must not drop a partial journey that is costlier but still free to do something the
-  // cheaper one may not (a journey never returns to a station or re-boards a train it left).
-  describe('pruning keeps partial journeys that are costlier but less restricted', () => {
-    it('keeps one that has not yet stopped at a station needed later', () => {
+  // A journey that comes back to a station is never offered. Pruning compares partial journeys
+  // without their history, so the best one may be a loop that is then skipped: the search must
+  // still go on to find the best journey that does not loop.
+  describe('journeys that loop back are skipped, and re-joining a train is allowed', () => {
+    it('finds the best journey that does not come back to a station', () => {
       // Both ride R1 then R2 and reach Pune at 10:00 on R2. One changed at Hubballi (Rs 300),
       // the other at Belagavi (Rs 340). The only way on needs a change at Hubballi, which the
       // cheaper one has already used. A 90-minute wait limit blocks other shortcuts.
@@ -300,18 +301,18 @@ describe('journey engine: SIMULATED Bengaluru -> Udaipur network', () => {
       expect(result.highlights.cheapest).toMatchObject({ fare: 440, waits: [{ station: 'Belagavi', minutes: 30 }, { station: 'Pune Jn', minutes: 60 }, { station: 'Hubballi Jn', minutes: 30 }] });
     });
 
-    it('keeps one that has not yet used a train it needs later', () => {
-      // R_a runs Bengaluru -> Pune -> Vadodara -> Udaipur. Reaching Pune at 10:00 on R_a (Rs 100)
-      // or on R_b (Rs 200), then the fast R_c to Vadodara, then R_a again: only allowed for the
-      // passenger who was never on R_a. R_a is full between Pune and Vadodara, so staying on it
-      // is not an option and this is the only journey (found by the first search, not by Yen).
+    it('lets a passenger leave a train before a sold-out stretch and board it again later', () => {
+      // R_a runs Bengaluru -> Pune -> Vadodara -> Udaipur but is full between Pune and Vadodara.
+      // Getting off R_a at Pune, taking the fast R_c to Vadodara and boarding R_a again there is
+      // a real journey (Rs 100 + 20 + 150), cheaper than starting on R_b (Rs 200 + 20 + 150).
       const trains = [
         train('06091', DAILY, [['KSR Bengaluru', null, '06:00', 0, 0], ['Pune Jn', '10:00', '10:05', 0, 100], ['Vadodara Jn', '12:00', '12:10', 0, 150], ['Udaipur City', '14:00', null, 0, 300]]),
         train('06092', DAILY, [['KSR Bengaluru', null, '06:00', 0, 0], ['Pune Jn', '10:00', null, 0, 200]]),
         train('06093', DAILY, [['Pune Jn', null, '10:30', 0, 0], ['Vadodara Jn', '11:00', null, 0, 20]]),
       ];
       const result = search(trains, { maxWaitMinutes: 90 }, { [`train-06091@${MONDAY}`]: [9, 0, 9] });
-      expect(result.lists.CHEAPEST.map(trainsOf)).toEqual(['06092+06093+06091']);
+      expect(result.lists.CHEAPEST.map(trainsOf)).toEqual(['06091+06093+06091', '06092+06093+06091']);
+      expect(result.lists.CHEAPEST.map((j) => j.fare)).toEqual([270, 370]);
     });
   });
 

@@ -3,7 +3,14 @@
 // touches the database, so it can be tested and benchmarked on its own.
 
 const { performance } = require('perf_hooks');
-const { DAY, buildSearchNetwork, trainsToTargets, compileTimetable, resolvePlace } = require('./network');
+const {
+  DAY,
+  buildSearchNetwork,
+  trainsToTargets,
+  lowerBoundsToTargets,
+  compileTimetable,
+  resolvePlace,
+} = require('./network');
 const { greedy, yen, enumerateJourneys, chainOf, runSequence, legSeats, AT_STATION } = require('./search');
 const { OBJECTIVES, rankBalanced } = require('./objectives');
 const { addDays, toJourneyDate, formatJourneyDate } = require('../utils/dateUtils');
@@ -119,7 +126,7 @@ const emptyStats = () => ({
   labelsCreated: 0,
   prunedDominated: 0,
   prunedByBound: 0,
-  prunedByTrainsNeeded: 0,
+  prunedByEstimate: 0,
   spurSearches: 0,
   yenCapped: false,
 });
@@ -138,6 +145,8 @@ const createContext = (timetable, rawQuery, seatsFor = () => null) => {
     origins: new Set(query.origins.filter((id) => !targets.has(id))),
     targets,
     hops: trainsToTargets(timetable, targets, query.classType),
+    lower: lowerBoundsToTargets(timetable, targets, query.classType),
+    boardEstimates: new Map(),
     maxRides: query.maxChanges + 1,
     stats: emptyStats(),
     bounds: {},

@@ -157,7 +157,9 @@ const lowerBoundsToTargets = (timetable, targets, classType) => {
       const { id, value } = heap.pop();
       if (value > best[id]) continue;
       (into[id] || []).forEach((edge) => {
-        const candidate = value + edge[weight];
+        // Stored routes always have positive fares and ride times (validateStops); the clamp
+        // only guarantees this loop ends even on data that was never validated.
+        const candidate = value + Math.max(0, edge[weight]);
         if (candidate < best[edge.from]) {
           best[edge.from] = candidate;
           heap.push({ id: edge.from, value: candidate });

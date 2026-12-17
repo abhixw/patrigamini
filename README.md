@@ -87,7 +87,7 @@ every change needed review, and tests were the only reliable way to know it work
 - Redis cache for search results, admin stats and AI answers, invalidated on every write; the app keeps working if Redis is down
 - Redis rate limit on the AI endpoint (10 requests per minute per client)
 - Low latency by design and by measurement: one disk flush per booking, single-request pages with prefetch, collation indexes, gzip, `Server-Timing` on every response, and a repeatable benchmark (`npm run bench`)
-- 102 automated tests (Jest, Supertest, in-memory MongoDB, fake Redis, mocked AI model), a concurrency script and a latency benchmark
+- 280 automated tests (Jest, Supertest, in-memory MongoDB, fake Redis, mocked AI model), including a brute-force cross-check of the journey engine on 150 random networks, a concurrency script and two benchmarks (API latency, route search)
 - Postman collection with 46 requests and 59 assertions, run as both a user and an admin
 
 ## Tech stack
@@ -151,9 +151,11 @@ server/
     routes/        trainRoutes, bookingRoutes, adminRoutes, aiRoutes, authRoutes
     middleware/    auth, errorHandler, notFound, validate, rateLimit
     utils/         ApiError, asyncHandler, auth, cache, dateUtils, generatePnr, trainRoute
+    journeys/      route engine (pure, no database): network, search, objectives, heap, index
     migrations/    routeStops
-  tests/           setup, helpers, auth, trains, trainRoutes, bookings, cache, ai, dateUtils
-  scripts/         concurrencyTest.js, benchmark.js, migrate.js
+  tests/           setup, helpers, auth, trains, trainRoutes, bookings, cache, ai, dateUtils,
+                   journeys.engine (+ fixtures/simulatedNetwork)
+  scripts/         concurrencyTest.js, benchmark.js, benchmarkRoutes.js, migrate.js
   seed.js
 client/
   src/
@@ -284,6 +286,60 @@ PASS: no overbooking.
 
 The Jest suite also checks this (8 parallel requests on 3 seats → exactly 3 succeed). When the `$gte` condition is removed, those tests fail.
 
+## Journey engine: connecting trains
+
+`server/src/journeys/` plans journeys that may need more than one train, such as Bengaluru → Udaipur with no convenient direct train. It is plain JavaScript with no database or HTTP code, so it can be tested on its own and is deterministic: **no AI is involved in calculating routes, fares or times**. (Exposing it through the API and the UI is the next phase. Today the engine and its tests are in place.)
+
+**Model.** The timetable is compiled once into a time-expanded graph for the travel window:
+
+- `START`: the passenger before the journey
+- `ON_BOARD(run, i)`: on a given day's run of a train as it leaves stop *i*
+- `AT_STATION(station, time)`: standing on a platform
+
+The edges are *board* (only a departure that leaves after the station's minimum transfer time and within the maximum wait), *stay on* and *get off*. A partial journey (a "label") carries its fare, trains used, first departure and total waiting. Every rule is checked while the edges are generated, so a journey that breaks one is never built:
+
+- budget;
+- maximum changes, wait and total duration;
+- seats on every leg it rides (`legs[]` from Phase 3);
+- changes only within the same station (Mumbai Central and Bandra Terminus are different stations).
+
+**Algorithms.**
+
+| Piece | Role |
+|---|---|
+| Label-setting Dijkstra with A\* | Exact best journey per objective. One label per node is not enough under constraints, so a node keeps every label that no other label there dominates (no more fare, no more trains, no earlier first departure). |
+| A\* lower bounds | A reverse Dijkstra on the station graph gives the minimum fare and minimum ride time still needed from each station, and a BFS gives the number of trains still needed. They never overestimate, so results are identical to plain Dijkstra, and labels that cannot finish within the limits are dropped early. |
+| Yen's K-shortest paths | The next-best alternatives. Results that only differ by where you change between the same trains are shown once. |
+| Greedy | Finds a feasible journey quickly, used **only** as an upper bound to prune the exact search, never as an answer. Measured below: it often misses the optimum. |
+| BFS (per class) | Fewest trains needed, used for the bounds and for greedy. |
+| Pareto + weighted score | **Balanced**: Pareto-optimal journeys first, then a min-max-normalised score of fare 40%, duration 35%, changes 15% and waiting 10%. |
+
+Objectives are compared lexicographically:
+
+- **Cheapest**: fare, then arrival, then trains.
+- **Fastest**: door-to-door time, then trains, then fare.
+- **Fewest changes**: trains, then time, then fare.
+
+A journey that returns to a station it already passed is never offered. Getting off a train before a sold-out stretch and boarding *the same train* again further on is allowed, because that is a real way to travel.
+
+**How it is verified.** `tests/journeys.engine.test.js` (178 tests):
+
+- Scenarios on a hand-built SIMULATED Bengaluru → Udaipur network: direct vs connecting, cheapest vs fastest vs fewest changes, transfer time, maximum wait, overnight changes, budget, sold-out legs, partial routes, city vs station names, two terminals in one city, Yen alternatives, greedy failure modes.
+- A property test on **150 seeded random networks** where every search result is compared with **brute-force enumeration** of all valid journeys. The top-k for each objective must be equal.
+- Mutation checks: deliberately breaking the dominance rule, the A\* estimates, the bound or the loop filter makes these tests fail.
+
+**Performance** (`npm run bench:routes`; generated SIMULATED corridor network of 300 stations, 2,000 trains and 19,613 stops; 60 random queries; each query runs Cheapest + Fastest + Fewest changes with k = 5, Balanced and the direct list; Node 26 on macOS, single thread):
+
+| | p50 | p95 | max |
+|---|---|---|---|
+| Whole query, without A\* bounds | 452 ms | 4,724 ms | 7,285 ms |
+| Whole query, **with A\* bounds** | **55 ms** | **147 ms** | **232 ms** |
+| Partial journeys created, without → with | 1.25 M → 84 k | 11.4 M → 369 k | 17.3 M → 698 k |
+
+Both rows use the same network and the same queries, and both found the same number of distinct journeys with no Yen safety cap reached. The timetable compiles in about 25 ms and takes 6.1 MB in memory. Greedy found a journey in 27 of the 60 queries (it can dead-end), never the cheapest, with a median fare 9.7% above it. That is why it is only a bound.
+
+**Sample data is simulated.** The Bengaluru → Udaipur trains in `seed.js` (numbers 065xx) and in the test fixtures are made up to exercise the engine; they are labelled SIMULATED and are not real Indian Railways timetables, fares or live availability.
+
 ## Authentication and the two portals
 
 **Two portals, two sessions.** The passenger site (`/`) and the admin portal (`/admin`) have separate login pages, separate layouts and separate session cookies (`patrigamini_user`, `patrigamini_admin`). The same browser can be signed in to both at once, and logging out of one doesn't affect the other. The admin session lasts 8 hours and the passenger session 7 days.
@@ -395,9 +451,10 @@ To try it: search **Delhi → Mumbai** for a Saturday (the daily Rajdhani and th
 
 ```bash
 cd server
-npm test                 # 102 tests: in-memory MongoDB, fake Redis, mocked AI model (no real services, no API cost)
+npm test                 # 280 tests: in-memory MongoDB, fake Redis, mocked AI model (no real services, no API cost)
 npm run concurrency      # needs the API running; proves no overbooking (uses a temporary signed-in user)
 npm run bench            # needs the API running; p50/p95/p99 latency per operation + throughput
+npm run bench:routes     # no services needed; journey engine on a generated SIMULATED network
 ```
 
 What the tests cover: registration (role can't be set by the client, duplicate email, weak password, hash never returned), login on each portal (generic 401, portals kept apart, rate limit), `/me`, logout, tampered and deleted-account tokens, 401/403 on protected routes, booking ownership (another user's PNR → 404, can't cancel it, admin can see it, owner taken from the session), My bookings; train CRUD and validation (400/404/409), validators running on update, weekday-aware search, seat decrement, overbooking (sequential and parallel), server-side fare, past and non-running dates, inactive trains, seat rollback when saving fails, PNR lookup, cancellation restoring seats, double cancellation (parallel), passenger chart order, admin stats, date utilities and PNR format; booking-page availability (one call, seats per class, non-running day, inactive train), station names and their cache header, the `Server-Timing` header; cache HIT/MISS, no stale seats after booking/cancel/train edit (search and booking-page availability), app working with Redis missing or failing; AI search field validation, AI answer caching, missing API key (503), invalid model output (502) and the rate limit (429).
