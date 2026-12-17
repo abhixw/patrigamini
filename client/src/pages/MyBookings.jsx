@@ -45,7 +45,15 @@ export default function MyBookings() {
             {bookings.map((b) => ({ ...b, ...bookedStretch(b) })).map((b) => (
               <tr key={b.pnr}>
                 <td data-label="PNR">
-                  <Link to={`/pnr?pnr=${b.pnr}`}>{b.pnr}</Link>
+                  <div>
+                    <Link to={`/pnr?pnr=${b.pnr}`}>{b.pnr}</Link>
+                    {b.journey && (
+                      <div className="meta">
+                        Journey{' '}
+                        <Link to={`/journey/${b.journey.reference}`}>{b.journey.reference}</Link>
+                      </div>
+                    )}
+                  </div>
                 </td>
                 <td data-label="Train">
                   {/* One wrapper, so the cell stays one block when the table stacks on phones */}

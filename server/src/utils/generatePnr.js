@@ -9,4 +9,8 @@ const generatePnr = () => {
   return `${first}${rest}`;
 };
 
+// A journey's reference: J and 9 random digits, so it can't be mistaken for a PNR.
+const generateJourneyReference = () => `J${crypto.randomInt(0, 1e9).toString().padStart(9, '0')}`;
+
 module.exports = generatePnr;
+module.exports.generateJourneyReference = generateJourneyReference;

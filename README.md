@@ -63,6 +63,7 @@ every change needed review, and tests were the only reliable way to know it work
 - Live seats left per class (SL, 3A, 2A) with fares
 - **Journey planner:** direct trains and journeys with up to 3 changes, between stations or whole cities, ranked as Recommended, Cheapest, Fastest or Fewest changes. Class, passengers, changes, longest wait and budget are settings in the URL, so a search can be shared or bookmarked
 - Book any stretch of a train's route and pay only for that part
+- **Book a whole journey in one step:** every train is booked or none is. Each train gets its own PNR, all under one journey reference, and the journey is cancelled as a whole
 - Book 1–6 passengers with validation on both client and server
 - Register / log in (an account is needed to book; searching is open to everyone)
 - Booking confirmation with a 10-digit PNR
@@ -84,12 +85,13 @@ every change needed review, and tests were the only reliable way to know it work
 **Engineering**
 - Authentication: bcrypt password hashes, JWT in httpOnly cookies (one per portal), role checks on every protected API route, rate-limited login
 - Atomic seat reservation and cancellation (no overbooking, no double refunds)
+- MongoDB transactions for journeys of several trains, with a clear 503 on a server that has none
 - Centralized error handling with one consistent JSON error format
 - Validation at two layers: express-validator on requests, Mongoose on the data
 - Redis cache for search results, admin stats and AI answers, invalidated on every write; the app keeps working if Redis is down
 - Redis rate limit on the AI endpoint (10 requests per minute per client)
 - Low latency by design and by measurement: one disk flush per booking, single-request pages with prefetch, collation indexes, gzip, `Server-Timing` on every response, and a repeatable benchmark (`npm run bench`)
-- 300 automated tests (Jest, Supertest, in-memory MongoDB, fake Redis, mocked AI model), including a brute-force cross-check of the journey engine on 150 random networks, a concurrency script and two benchmarks (API latency, route search)
+- 312 automated tests (Jest, Supertest, in-memory MongoDB, fake Redis, mocked AI model), including a brute-force cross-check of the journey engine on 150 random networks, a concurrency script and two benchmarks (API latency, route search)
 - Postman collection with 46 requests and 59 assertions, run as both a user and an admin
 
 ## Tech stack
@@ -146,30 +148,36 @@ server/
   src/
     app.js, server.js
     config/        db.js, redis.js, constants.js
-    models/        Train, Station, SeatInventory, Booking, User
-    validators/    trainValidator, bookingValidator, aiValidator, authValidator, commonRules
-    controllers/   train, booking, admin, ai, auth
-    services/      trainService, bookingService, seatService, adminService, aiSearchService, llm, authService
-    routes/        trainRoutes, bookingRoutes, adminRoutes, aiRoutes, authRoutes
+    models/        Train, Station, SeatInventory, Booking, Journey, User
+    validators/    trainValidator, bookingValidator, journeyValidator, aiValidator, authValidator,
+                   commonRules
+    controllers/   train, booking, journey, admin, ai, auth
+    services/      trainService, bookingService, seatService, segmentService, journeyService,
+                   journeyBookingService, adminService, aiSearchService, llm, authService
+    routes/        trainRoutes, bookingRoutes, journeyRoutes, adminRoutes, aiRoutes, authRoutes
     middleware/    auth, errorHandler, notFound, validate, rateLimit
-    utils/         ApiError, asyncHandler, auth, cache, dateUtils, generatePnr, trainRoute
+    utils/         ApiError, asyncHandler, auth, cache, dateUtils, generatePnr, trainRoute,
+                   transaction
     journeys/      route engine (pure, no database): network, search, objectives, heap, index
     migrations/    routeStops
   tests/           setup, helpers, auth, trains, trainRoutes, bookings, cache, ai, dateUtils,
-                   journeys.engine (+ fixtures/simulatedNetwork)
+                   journeys.engine (+ fixtures/simulatedNetwork), journeys.api, journeyBookings
   scripts/         concurrencyTest.js, benchmark.js, benchmarkRoutes.js, migrate.js
   seed.js
 client/
   src/
-    api/           client (fetch wrapper), auth, trains (with prefetch), bookings, admin, ai
+    api/           client (fetch wrapper), auth, trains (with prefetch), journeys, bookings,
+                   admin, ai
     context/       AuthContext (user + admin sessions)
-    hooks/         useAsync, useStations
+    hooks/         useAsync, useStations, usePassengerForm
     components/    Layout (passenger portal), AdminLayout (admin portal), RequireAuth,
                    AuthForm, Field, Loader, ErrorMessage, StatusBadge, ConfirmDialog,
-                   AiSearch, SearchForm, TrainCard, JourneyPlanner, JourneyFilters, JourneyCard, ClassAvailability, PassengerForm,
-                   BookingDetails, TrainForm, ResponseTime
-    pages/         Home, SearchResults, BookTicket, BookingConfirmation, PnrStatus,
-                   MyBookings, Login, Register, NotFound,
+                   AiSearch, SearchForm, TrainCard, ClassAvailability, JourneyPlanner,
+                   JourneyFilters, JourneyCard, JourneyLegs, BookingForm, PassengerForm,
+                   PassengerTable, BookingDetails, TrainForm, ResponseTime
+    pages/         Home, SearchResults, BookTicket, BookJourney, BookingConfirmation,
+                   JourneyDetails, PnrStatus, MyBookings,
+                   Login, Register, NotFound,
                    admin/{AdminLogin, Dashboard, TrainList, TrainEditor, PassengerChart}
 ```
 
@@ -187,6 +195,10 @@ client/
 **User**: `name`, `email` (unique, stored lowercase), `passwordHash` (bcrypt, never returned by the API), `role` (`user` or `admin`).
 
 **Booking**: `pnr` (10 digits, unique), `user` (who booked it), `train`, `journeyDate` (the day the train leaves its **first** stop; its seat counters are kept per that date), `boardingDate`, `fromStop`/`toStop` and `fromStation`/`toStation` (where the passenger gets on and off; bookings made before partial routes have none of these and cover the whole route), `classType`, `passengers[]` (1–6, each with name, age 1–120 and gender), `totalFare` (calculated on the server), `status` (CONFIRMED/CANCELLED), `contactPhone`, `cancelledAt`.
+
+A booking that is one train of a journey also has `journey` and `journeySegment` (0 = first train).
+
+**Journey**: `reference` (J and 9 digits, unique), `user`, `boardingDate` (of the first train), `classType`, `totalFare`, `status`, `cancelledAt`. Its trains are ordinary bookings, so passenger charts and statistics include them without any change (the dashboard therefore counts a three-train journey as three bookings).
 
 Journey dates are stored as **midnight UTC** (for example `2026-12-19T00:00:00.000Z`), so a calendar day always maps to the same value whatever the server's time zone is. "Today" is the current date in **India (Asia/Kolkata)**, on both server and client.
 
@@ -217,11 +229,14 @@ All responses are `{ success: true, data }` or `{ success: false, error: { messa
 | POST | `/api/bookings` | User | Book seats on one train, the whole route or optional `from`/`to` stations (the owner is the logged-in user) | 400, 404 train, 409 not enough seats |
 | GET | `/api/bookings/mine` | User | My bookings, newest first | |
 | GET | `/api/bookings/pnr/:pnr` | User (own) or Admin | Booking by PNR | 400, 404 (also for another user's PNR) |
-| PATCH | `/api/bookings/pnr/:pnr/cancel` | User (own) or Admin | Cancel booking | 400 past journey, 404, 409 already cancelled |
+| PATCH | `/api/bookings/pnr/:pnr/cancel` | User (own) or Admin | Cancel booking | 400 past journey, 404, 409 already cancelled or part of a journey |
 | GET | `/api/bookings?trainId=&date=` | Admin | Passenger chart | 400 |
 | GET | `/api/admin/stats` | Admin | Dashboard statistics | |
 | POST | `/api/journeys/search` | Public | Journeys between two stations or cities, direct and with changes: highlights (cheapest, fastest, fewest changes, balanced) and a list per objective. See below | 400, 429 |
 | POST | `/api/journeys/quote` | Public | Re-check a journey of 1–4 train segments against live data: fares, seats, transfer times (never cached) | 400, 404 train, 429 |
+| POST | `/api/journeys/book` | User | Book all 2–4 trains of a journey, or none: `{ classType, contactPhone, passengers[], segments: [{ trainId, date, from, to }] }` | 400 trains don't connect, 404 train, 409 a train is full, 503 no transactions |
+| GET | `/api/journeys/:reference` | User (own) or Admin | A booked journey with its trains | 400, 404 |
+| PATCH | `/api/journeys/:reference/cancel` | User (own) or Admin | Cancel every train of the journey | 400 already started, 404, 409 already cancelled, 503 |
 | GET | `/api/stations` | Public | Stations trains call at, with code and city | |
 | POST | `/api/ai/search` | Public | `{ "query": "..." }` → validated `{ from, to, date, passengers, classType, objective, maxBudget, maxChanges, maxWaitHours, missing, complete }` | 400, 429 rate limit, 502/503 AI unavailable |
 
@@ -313,6 +328,20 @@ PASS: no overbooking.
 ```
 
 The Jest suite also checks this (8 parallel requests on 3 seats → exactly 3 succeed). When the `$gte` condition is removed, those tests fail.
+
+## Booking several trains: all or nothing
+
+One train lives in one seat counter, so a single atomic update is enough. A journey touches several counters, and a failure halfway would leave a passenger with half a trip. So `services/journeyBookingService.js` runs one **MongoDB transaction** that:
+
+1. re-checks the trains, the connections and the seats on the data the transaction itself sees (the same checks as a quote);
+2. takes the seats on every train, with the same conditional update as a single booking;
+3. writes the journey and one booking per train.
+
+Any failure undoes all of it. If two bookings want the same counter, MongoDB aborts one and it runs again from step 1, so it sees the new seat count. It stops trying after 8 seconds, before the browser's 10-second timeout. Cancelling a journey is one transaction too, and one of its trains can't be cancelled alone (409).
+
+**Transactions need a replica set** (a single node is enough; MongoDB Atlas always is one). On a standalone server, journey booking answers 503 and changes nothing; single-train booking does not use transactions and works everywhere. To turn a local server into a one-node replica set, add `replication: { replSetName: rs0 }` to `mongod.conf`, restart it, and run `rs.initiate()` once in `mongosh`.
+
+`tests/journeyBookings.test.js` runs on a real one-node replica set: a full train books nothing; a failure after seats were taken gives them back; a PNR collision is retried; 8 journeys and 4 single bookings arriving together for 3 seats sell exactly 3; cancellations arriving together return the seats once.
 
 ## Journey engine: connecting trains
 
@@ -418,7 +447,7 @@ Both rows use the same network and the same queries, and both found the same num
 
 **Prerequisites**
 - Node.js 20.19+ or 22.12+ (required by Vite)
-- MongoDB running locally on `mongodb://127.0.0.1:27017` (for example `brew services start mongodb-community@7.0` on macOS)
+- MongoDB running locally on `mongodb://127.0.0.1:27017` (for example `brew services start mongodb-community@7.0` on macOS). Booking a journey of several trains also needs it to be a [one-node replica set](#booking-several-trains-all-or-nothing); everything else works without
 - Optional: Redis on `redis://127.0.0.1:6379` (`brew install redis && brew services start redis`). Without it the app runs uncached.
 - Optional: a free Groq API key for AI search (`GROQ_API_KEY` in `server/.env`, from console.groq.com). Without it AI search shows a "not configured" message and everything else works.
 
@@ -481,7 +510,7 @@ To try it: search **Delhi → Mumbai** for a Saturday (the daily Rajdhani and th
 
 ```bash
 cd server
-npm test                 # 300 tests: in-memory MongoDB, fake Redis, mocked AI model (no real services, no API cost)
+npm test                 # 312 tests: in-memory MongoDB, fake Redis, mocked AI model (no real services, no API cost)
 npm run concurrency      # needs the API running; proves no overbooking (uses a temporary signed-in user)
 npm run bench            # needs the API running; p50/p95/p99 latency per operation + throughput
 npm run bench:routes     # no services needed; journey engine on a generated SIMULATED network
@@ -507,6 +536,7 @@ search → Book redirects to login → wrong password → login returns to the b
 | ![Passenger login](docs/screenshots/16-user-login.png) | ![Register](docs/screenshots/17-register.png) |
 | ![My bookings](docs/screenshots/18-my-bookings.png) | ![Admin login](docs/screenshots/19-admin-login.png) |
 | ![Mobile admin portal](docs/screenshots/20-mobile-admin.png) | ![Journey planner](docs/screenshots/21-journey-planner.png) |
+| ![Booked journey](docs/screenshots/22-journey-booked.png) | |
 
 
 
@@ -516,10 +546,10 @@ search → Book redirects to login → wrong password → login returns to the b
 - **Sessions can't be revoked early:** logout deletes the cookie, but a copied token stays valid until it expires (7 days for passengers, 8 hours for admins). Short-lived access tokens with refresh tokens, or a server-side session store, would fix this.
 - **No password reset, email verification or account settings** yet; admins can only be added through the seed script.
 - **No waitlist, RAC or payments.** A sold-out class simply cannot be booked.
-- **One train per booking (for now):** a booking can cover any stretch of one train (seats are taken only on the legs travelled), and journey search finds connections, but a journey with changes is booked one train at a time. Booking all its trains together, all or nothing, is the next step; it will need MongoDB transactions (a replica set).
+- **A journey is cancelled as a whole:** dropping one of its trains is not possible, and changing a journey means cancelling it and booking again.
 - **Seats are counted, not assigned:** no coach/berth numbers or berth preferences.
 - **Changing a class's total seats** affects only dates with no bookings yet. Existing seat counters keep their numbers.
 - **Cancellation** refunds all passengers at once; there are no partial cancellations or cancellation charges.
-- No transactions: the seat rollback is a compensating update. With a MongoDB replica set this could use a transaction instead.
+- Single-train booking undoes a failed save with a compensating update rather than a transaction, so that it also works on a standalone MongoDB.
 - **Benchmark scope:** the latency figures are from one machine over localhost. A production claim should be re-measured on the deployed servers, from the users' regions, where network round trips dominate.
 - AI search understands one journey per request (no return trips or multi-city), and the rate limit is per IP, so users behind one network share it.

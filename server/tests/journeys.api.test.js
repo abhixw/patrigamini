@@ -302,11 +302,11 @@ describe('POST /api/journeys/quote', () => {
     expect(tight.body.data.problems).toEqual(['Change 1 at Charlie: 60 min, but at least 90 min are needed']);
 
     const elsewhere = await quote([leg(toCharlie, 'Alpha', 'Charlie'), leg(slow, 'Bravo', 'Delta')]);
-    expect(elsewhere.body.data.problems).toContain('Change 1: segment 1 ends at Charlie but segment 2 starts at Bravo');
+    expect(elsewhere.body.data.problems).toContain('Change 1: train 10002 ends at Charlie but train 10001 starts at Bravo');
 
     await book({ trainId: toDelta._id.toString(), journeyDate: TOMORROW, passengers: passengers(4) });
     const full = await quote([leg(toDelta, 'Charlie', 'Delta')]);
-    expect(full.body.data.problems).toEqual(['Segment 1: only 1 seat(s) left in SL']);
+    expect(full.body.data.problems).toEqual(['Train 10003: only 1 seat left in SL']);
     expect(full.body.data.segments[0]).toMatchObject({ seatsLeft: 1, available: false });
   });
 

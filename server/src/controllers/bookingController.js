@@ -1,8 +1,6 @@
 const asyncHandler = require('../utils/asyncHandler');
 const bookingService = require('../services/bookingService');
-
-// Who is asking: a user only reaches their own bookings, an admin reaches every booking.
-const requesterOf = (req) => ({ userId: req.user._id, isAdmin: req.portal === 'admin' });
+const { requesterOf } = require('../utils/auth');
 
 const createBooking = asyncHandler(async (req, res) => {
   // Pass only the fields the service needs: totalFare or status from the client are ignored.

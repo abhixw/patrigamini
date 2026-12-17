@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const connectDB = require('./src/config/db');
 const Train = require('./src/models/Train');
 const Booking = require('./src/models/Booking');
+const Journey = require('./src/models/Journey');
 const SeatInventory = require('./src/models/SeatInventory');
 const User = require('./src/models/User');
 const Station = require('./src/models/Station');
@@ -358,6 +359,7 @@ const seed = async () => {
     SeatInventory.deleteMany({}),
     Train.deleteMany({}),
     Station.deleteMany({}),
+    Journey.deleteMany({}), // journeys are made of bookings
   ]);
   await Station.insertMany(stations);
   const inserted = await Train.insertMany(trains);

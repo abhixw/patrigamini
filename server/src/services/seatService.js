@@ -41,24 +41,26 @@ const ensureInventory = async (filter, legCount, totalSeats, options) => {
 
 // Takes `seats` seats on legs from..to-1, ATOMICALLY: the check (every leg has enough) and the
 // decrement happen in ONE update of ONE document, so two requests can never both take the last
-// seat of a leg. Returns the updated counter, or null if any leg is short.
-//
-// The counter is created on first use. Trying the update first and creating the counter only
-// when nothing matched saves a round trip on every booking after the first.
+// seat of a leg. Returns the updated counter, or null if any leg is short or there is no
+// counter yet.
 // `legs: { $size }` guards against a counter built for a different route length; such a
 // counter is never booked from (the train service removes them when a route changes).
-const reserveSeats = async ({ filter, legCount, totalSeats, from, to, seats }, options = {}) => {
-  const reserve = () =>
-    SeatInventory.findOneAndUpdate(
-      { ...filter, legs: { $size: legCount }, ...legsAtLeast(from, to, seats) },
-      { $inc: legsChangedBy(from, to, -seats) },
-      { new: true, ...options }
-    );
+const takeSeats = ({ filter, legCount, from, to, seats }, options = {}) =>
+  SeatInventory.findOneAndUpdate(
+    { ...filter, legs: { $size: legCount }, ...legsAtLeast(from, to, seats) },
+    { $inc: legsChangedBy(from, to, -seats) },
+    { new: true, ...options }
+  );
 
-  const reserved = await reserve();
+// takeSeats, creating the counter on first use. Trying the update first and creating the
+// counter only when nothing matched saves a round trip on every booking after the first.
+// Not for transactions: there a duplicate insert aborts the whole transaction, so the journey
+// booking creates its counters beforehand (ensureInventory) and then uses takeSeats.
+const reserveSeats = async (request, options = {}) => {
+  const reserved = await takeSeats(request, options);
   if (reserved) return reserved;
-  await ensureInventory(filter, legCount, totalSeats, options);
-  return reserve();
+  await ensureInventory(request.filter, request.legCount, request.totalSeats, options);
+  return takeSeats(request, options);
 };
 
 // Gives `seats` seats back on legs from..to-1. Without `to`, on every leg to the end of the
@@ -92,4 +94,4 @@ const releaseSeats = ({ filter, from = 0, to = null, seats }, options = {}) => {
   );
 };
 
-module.exports = { reserveSeats, releaseSeats, ensureInventory };
+module.exports = { takeSeats, reserveSeats, releaseSeats, ensureInventory };

@@ -6,7 +6,9 @@ import { RequireAdmin, RequireUser } from './components/RequireAuth';
 import Home from './pages/Home';
 import SearchResults from './pages/SearchResults';
 import BookTicket from './pages/BookTicket';
+import BookJourney from './pages/BookJourney';
 import BookingConfirmation from './pages/BookingConfirmation';
+import JourneyDetails from './pages/JourneyDetails';
 import PnrStatus from './pages/PnrStatus';
 import MyBookings from './pages/MyBookings';
 import Login from './pages/Login';
@@ -37,6 +39,8 @@ export default function App() {
           {/* Signed-in passengers only */}
           <Route element={<RequireUser />}>
             <Route path="/book/:trainId" element={<BookTicket />} />
+            <Route path="/book-journey" element={<BookJourney />} />
+            <Route path="/journey/:reference" element={<JourneyDetails />} />
             <Route path="/booking/:pnr" element={<BookingConfirmation />} />
             <Route path="/pnr" element={<PnrStatus />} />
             <Route path="/my-bookings" element={<MyBookings />} />

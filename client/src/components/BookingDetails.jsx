@@ -1,3 +1,4 @@
+import PassengerTable from './PassengerTable';
 import StatusBadge from './StatusBadge';
 import { CLASS_LABELS, formatFare } from '../utils/format';
 import { bookedStretch } from '../utils/route';
@@ -71,29 +72,7 @@ export default function BookingDetails({ booking }) {
       </dl>
 
       <h2>Passengers</h2>
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">#</th>
-              <th scope="col">Name</th>
-              <th scope="col">Age</th>
-              <th scope="col">Gender</th>
-            </tr>
-          </thead>
-          <tbody>
-            {booking.passengers.map((p, i) => (
-              // Passengers have no id of their own; the list never changes order once booked.
-              <tr key={i}>
-                <td>{i + 1}</td>
-                <td>{p.name}</td>
-                <td>{p.age}</td>
-                <td>{p.gender}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <PassengerTable passengers={booking.passengers} />
     </article>
   );
 }

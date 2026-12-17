@@ -51,4 +51,7 @@ const clearAuthCookie = (res, portal) => {
   res.clearCookie(PORTALS[portal].cookie, baseCookieOptions());
 };
 
-module.exports = { PORTALS, getSecret, signToken, verifyToken, setAuthCookie, clearAuthCookie };
+// Who is asking: a user only reaches their own bookings and journeys, an admin reaches all.
+const requesterOf = (req) => ({ userId: req.user._id, isAdmin: req.portal === 'admin' });
+
+module.exports = { PORTALS, requesterOf, getSecret, signToken, verifyToken, setAuthCookie, clearAuthCookie };

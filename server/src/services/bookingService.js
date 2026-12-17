@@ -139,10 +139,9 @@ const createBooking = async ({
 };
 
 const getBookingByPnr = async (pnr, requester) => {
-  const booking = await Booking.findOne(pnrFilter(pnr, requester)).populate(
-    'train',
-    TRAIN_SUMMARY_FIELDS
-  );
+  const booking = await Booking.findOne(pnrFilter(pnr, requester))
+    .populate('train', TRAIN_SUMMARY_FIELDS)
+    .populate('journey', 'reference');
   if (!booking) throw new ApiError(404, 'PNR not found');
   return booking;
 };
@@ -157,6 +156,7 @@ const cancelBooking = async (pnr, requester) => {
     {
       ...pnrFilter(pnr, requester),
       status: 'CONFIRMED',
+      journey: null, // one train of a journey is only cancelled with the whole journey
       // Not after the day the passenger boards (older bookings: boards on journeyDate).
       $or: [
         { boardingDate: { $gte: today() } },
@@ -169,9 +169,12 @@ const cancelBooking = async (pnr, requester) => {
 
   if (!cancelled) {
     // Nothing matched: work out why, to return the right error.
-    const existing = await Booking.findOne(pnrFilter(pnr, requester));
+    const existing = await Booking.findOne(pnrFilter(pnr, requester)).populate('journey', 'reference');
     if (!existing) throw new ApiError(404, 'PNR not found');
     if (existing.status === 'CANCELLED') throw new ApiError(409, 'Booking is already cancelled');
+    if (existing.journey) {
+      throw new ApiError(409, `This train is part of journey ${existing.journey.reference}. Cancel the whole journey instead.`);
+    }
     throw new ApiError(400, 'Cannot cancel a booking after the journey date');
   }
 
@@ -191,9 +194,13 @@ const cancelBooking = async (pnr, requester) => {
   return cancelled.populate('train', TRAIN_SUMMARY_FIELDS);
 };
 
-// "My bookings": the signed-in user's bookings, newest first.
+// "My bookings": the signed-in user's bookings, newest first (the trains of one journey are
+// created at the same moment, and stay in travel order).
 const getBookingsForUser = (userId) =>
-  Booking.find({ user: userId }).sort({ createdAt: -1 }).populate('train', TRAIN_SUMMARY_FIELDS);
+  Booking.find({ user: userId })
+    .sort({ createdAt: -1, journeySegment: 1 })
+    .populate('train', TRAIN_SUMMARY_FIELDS)
+    .populate('journey', 'reference');
 
 // Passenger chart for one train on one date, oldest booking first. Includes cancelled
 // bookings so the admin sees the full history; the status column tells them apart.
@@ -209,5 +216,6 @@ module.exports = {
   getBookingsForUser,
   cancelBooking,
   getPassengerChart,
+  trainSummary,
   TRAIN_SUMMARY_FIELDS,
 };

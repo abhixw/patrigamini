@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { CLASS_LABELS, formatFare } from '../utils/format';
 import { changesText, formatDuration } from '../utils/route';
 import { formatJourneyDate } from '../utils/date';
+import { bookJourneyUrl } from '../utils/journeyLink';
 
 const LOW_SEATS = 10;
 
@@ -26,7 +27,7 @@ function Seats({ segment }) {
   );
 }
 
-const bookUrl = (segment, passengers) => {
+const bookTrainUrl = (segment, passengers) => {
   const params = new URLSearchParams({
     date: segment.departureAt.date, // the day this passenger boards
     class: segment.classType,
@@ -66,6 +67,18 @@ export default function JourneyCard({ journey, passengers = 1, badges = [] }) {
             {formatFare(journey.fare)} <small>per passenger</small>
           </span>
           {passengers > 1 && <span className="meta">{formatFare(journey.totalFare)} for {passengers}</span>}
+          {journey.available ? (
+            <Link
+              className="btn btn-small btn-primary"
+              to={single ? bookTrainUrl(first, passengers) : bookJourneyUrl(journey, passengers)}
+            >
+              {single ? 'Book' : `Book all ${segments.length} trains`}
+            </Link>
+          ) : (
+            <button type="button" className="btn btn-small" disabled>
+              Book
+            </button>
+          )}
         </div>
       </div>
 
@@ -111,18 +124,6 @@ export default function JourneyCard({ journey, passengers = 1, badges = [] }) {
               <div className="journey-leg-book">
                 {!single && <span className="journey-leg-fare">{formatFare(segment.fare)}</span>}
                 <Seats segment={segment} />
-                {segment.available ? (
-                  <Link
-                    className={single ? 'btn btn-small btn-primary' : 'btn btn-small'}
-                    to={bookUrl(segment, passengers)}
-                  >
-                    {single ? 'Book' : 'Book this train'}
-                  </Link>
-                ) : (
-                  <button type="button" className="btn btn-small" disabled>
-                    Book
-                  </button>
-                )}
               </div>
             </div>
           </li>

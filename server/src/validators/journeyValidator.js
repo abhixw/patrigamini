@@ -1,5 +1,6 @@
-const { body } = require('express-validator');
+const { body, param } = require('express-validator');
 const { journeyDateRule } = require('./commonRules');
+const { travellerRules } = require('./bookingValidator');
 const Train = require('../models/Train');
 const { MAX_PASSENGERS, MAX_TRANSFER_MINUTES } = require('../config/constants');
 const { OBJECTIVES } = require('../journeys');
@@ -53,15 +54,22 @@ const searchJourneyRules = [
   optionalInt('k', 1, 10, 'k (journeys per list) must be from 1 to 10'),
 ];
 
-const quoteJourneyRules = [
-  classTypeRule(true),
-  passengersRule,
+const segmentRules = (min) => [
   body('segments')
-    .isArray({ min: 1, max: MAX_SEGMENTS }).withMessage(`Segments must be a list of 1 to ${MAX_SEGMENTS} trains`),
+    .isArray({ min, max: MAX_SEGMENTS }).withMessage(`Segments must be a list of ${min} to ${MAX_SEGMENTS} trains`),
   body('segments.*.trainId').isMongoId().withMessage('Each segment needs a valid trainId'),
   journeyDateRule(body('segments.*.date')),
   place('segments.*.from', 'Segment boarding station'),
   place('segments.*.to', 'Segment destination station'),
 ];
 
-module.exports = { searchJourneyRules, quoteJourneyRules };
+const quoteJourneyRules = [classTypeRule(true), passengersRule, ...segmentRules(1)];
+
+// A single train is booked with POST /api/bookings.
+const bookJourneyRules = [classTypeRule(true), ...segmentRules(2), ...travellerRules];
+
+const referenceRule = [
+  param('reference').matches(/^J\d{9}$/).withMessage('Journey reference must be J followed by 9 digits'),
+];
+
+module.exports = { searchJourneyRules, quoteJourneyRules, bookJourneyRules, referenceRule };

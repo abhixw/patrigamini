@@ -13,18 +13,8 @@ const stationName = (name, label) =>
     .notEmpty().withMessage(`${label} must be a station name`)
     .isLength({ max: 60 }).withMessage(`${label} cannot exceed 60 characters`);
 
-const createBookingRules = [
-  body('trainId').isMongoId().withMessage('A valid trainId is required'),
-  // The date the passenger boards (at `from`, or at the first stop).
-  journeyDateRule(body('journeyDate')),
-  stationName('from', 'Boarding station'),
-  stationName('to', 'Destination station').custom((to, { req }) => {
-    if (typeof req.body.from === 'string' && req.body.from.trim().toLowerCase() === to.toLowerCase()) {
-      throw new Error('Boarding and destination stations must be different');
-    }
-    return true;
-  }),
-  body('classType').isIn(['SL', '3A', '2A']).withMessage('Class type must be one of SL, 3A, 2A'),
+// Who travels and how to reach them: the same for one train and for a whole journey.
+const travellerRules = [
   body('passengers')
     .isArray({ min: 1, max: MAX_PASSENGERS })
     .withMessage(`Passengers must be a list of 1 to ${MAX_PASSENGERS} people`),
@@ -48,6 +38,21 @@ const createBookingRules = [
     .matches(/^\d{10}$/).withMessage('Contact phone must be exactly 10 digits'),
 ];
 
+const createBookingRules = [
+  body('trainId').isMongoId().withMessage('A valid trainId is required'),
+  // The date the passenger boards (at `from`, or at the first stop).
+  journeyDateRule(body('journeyDate')),
+  stationName('from', 'Boarding station'),
+  stationName('to', 'Destination station').custom((to, { req }) => {
+    if (typeof req.body.from === 'string' && req.body.from.trim().toLowerCase() === to.toLowerCase()) {
+      throw new Error('Boarding and destination stations must be different');
+    }
+    return true;
+  }),
+  body('classType').isIn(['SL', '3A', '2A']).withMessage('Class type must be one of SL, 3A, 2A'),
+  ...travellerRules,
+];
+
 const pnrRule = [param('pnr').matches(/^\d{10}$/).withMessage('PNR must be exactly 10 digits')];
 
 // Passenger chart: past dates are allowed here (an admin may look at an old chart).
@@ -58,4 +63,4 @@ const chartRules = [
     .withMessage('Date must be a valid date in YYYY-MM-DD format'),
 ];
 
-module.exports = { createBookingRules, pnrRule, chartRules };
+module.exports = { createBookingRules, travellerRules, pnrRule, chartRules };

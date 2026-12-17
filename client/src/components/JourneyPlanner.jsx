@@ -107,8 +107,8 @@ export default function JourneyPlanner({ search, options, onChange, listedTrainI
             <div id="journey-list" role="tabpanel" aria-labelledby={`tab-${active.sort}`}>
               {hasChanges && (
                 <p className="meta">
-                  On a journey with changes, each train is booked separately and has its own PNR.
-                  Check that every train still has seats before you book the first one.
+                  A journey with changes is booked in one step: all its trains, or none. Each train
+                  has its own PNR.
                 </p>
               )}
               {journeys.map((journey) => (

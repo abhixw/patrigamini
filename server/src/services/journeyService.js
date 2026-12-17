@@ -197,13 +197,15 @@ const searchJourneys = async (input) => {
 
 // --- Quote --------------------------------------------------------------------------------
 
-// Re-checks a journey (1 to 4 train segments) against the live database, never a cache: the
+// Checks a journey (1 to 4 train segments) against the live database, never a cache: the
 // stations and dates are valid, the connections leave enough time at the same station, and
-// the seats are there now. Booking a multi-train journey will run these same checks.
+// the seats are there now. A quote and a booking run these same checks; a booking passes its
+// transaction's session, so it checks exactly the data it then books from.
 // segments: [{ trainId, date (boarding date), from, to }]
-const quoteJourney = async ({ classType, passengers, segments: requested }) => {
+// Returns { segments: the resolved segments (see segmentService), quote: what the API returns }.
+const checkJourney = async ({ classType, passengers, segments: requested }, session = null) => {
   const trainIds = [...new Set(requested.map((s) => s.trainId))];
-  const trains = await Train.find({ _id: { $in: trainIds }, isActive: true }).lean();
+  const trains = await Train.find({ _id: { $in: trainIds }, isActive: true }).session(session).lean();
   const trainById = new Map(trains.map((train) => [String(train._id), train]));
 
   const segments = requested.map((s, index) => {
@@ -217,15 +219,17 @@ const quoteJourney = async ({ classType, passengers, segments: requested }) => {
     }
   });
 
-  // Seats and transfer times, one query each.
-  const stationNames = segments.map((s) => s.fromStation);
-  const [inventories, stations] = await Promise.all([
-    SeatInventory.find(
-      { $or: segments.map((s) => ({ train: s.train._id, journeyDate: s.runDate, classType })) },
-      { train: 1, journeyDate: 1, legs: 1 }
-    ).lean(),
-    Station.find({ name: { $in: stationNames } }).collation({ locale: 'en', strength: 2 }).lean(),
-  ]);
+  // Seats and transfer times, one query each (in turn: a transaction runs one at a time).
+  const inventories = await SeatInventory.find(
+    { $or: segments.map((s) => ({ train: s.train._id, journeyDate: s.runDate, classType })) },
+    { train: 1, journeyDate: 1, legs: 1 }
+  )
+    .session(session)
+    .lean();
+  const stations = await Station.find({ name: { $in: segments.map((s) => s.fromStation) } })
+    .collation({ locale: 'en', strength: 2 })
+    .session(session)
+    .lean();
   const legsOf = (s) =>
     (inventories.find((inv) => String(inv.train) === String(s.train._id) && inv.journeyDate.getTime() === s.runDate.getTime()) || {}).legs;
   const transferMinutes = (name) => {
@@ -240,7 +244,7 @@ const quoteJourney = async ({ classType, passengers, segments: requested }) => {
     if (!legs) left = s.trainClass.totalSeats;
     else if (legs.length !== s.legs) left = 0;
     else left = seatsLeft(legs, s.fromStop, s.toStop);
-    if (left < passengers) problems.push(`Segment ${index + 1}: only ${left} seat(s) left in ${classType}`);
+    if (left < passengers) problems.push(`Train ${s.train.trainNumber}: only ${left} seat${left === 1 ? '' : 's'} left in ${classType}`);
     return {
       trainId: String(s.train._id),
       trainNumber: s.train.trainNumber,
@@ -265,7 +269,7 @@ const quoteJourney = async ({ classType, passengers, segments: requested }) => {
     const minimum = transferMinutes(next.fromStation);
     const wait = next.absoluteDeparture - previous.absoluteArrival;
     if (!sameStation) {
-      problems.push(`Change ${i + 1}: segment ${i + 1} ends at ${previous.toStation} but segment ${i + 2} starts at ${next.fromStation}`);
+      problems.push(`Change ${i + 1}: train ${previous.train.trainNumber} ends at ${previous.toStation} but train ${next.train.trainNumber} starts at ${next.fromStation}`);
     } else if (wait < minimum) {
       problems.push(`Change ${i + 1} at ${next.fromStation}: ${wait} min, but at least ${minimum} min are needed`);
     }
@@ -276,18 +280,23 @@ const quoteJourney = async ({ classType, passengers, segments: requested }) => {
   const first = segments[0];
   const last = segments[segments.length - 1];
   return {
-    segments: result,
-    connections,
-    passengers,
-    fare: farePerPassenger,
-    totalFare: farePerPassenger * passengers,
-    departureAt: first.departureAt,
-    arrivalAt: last.arrivalAt,
-    durationMinutes: last.absoluteArrival - first.absoluteDeparture,
-    bookable: problems.length === 0,
-    problems,
+    segments,
+    quote: {
+      segments: result,
+      connections,
+      passengers,
+      fare: farePerPassenger,
+      totalFare: farePerPassenger * passengers,
+      departureAt: first.departureAt,
+      arrivalAt: last.arrivalAt,
+      durationMinutes: last.absoluteArrival - first.absoluteDeparture,
+      bookable: problems.length === 0,
+      problems,
+    },
   };
 };
+
+const quoteJourney = async (request) => (await checkJourney(request)).quote;
 
 // --- Stations ------------------------------------------------------------------------------
 
@@ -303,4 +312,4 @@ const listStations = async () => {
     .sort((a, b) => a.city.localeCompare(b.city) || a.name.localeCompare(b.name));
 };
 
-module.exports = { searchJourneys, quoteJourney, listStations, getTimetable, resetTimetable };
+module.exports = { searchJourneys, checkJourney, quoteJourney, listStations, getTimetable, resetTimetable };

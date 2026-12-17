@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import BookingDetails from '../components/BookingDetails';
 import ConfirmDialog from '../components/ConfirmDialog';
 import ErrorMessage from '../components/ErrorMessage';
@@ -8,6 +8,7 @@ import Loader from '../components/Loader';
 import useAsync from '../hooks/useAsync';
 import { cancelBooking, getBookingByPnr } from '../api/bookings';
 import { isoFromApiDate, todayIso } from '../utils/date';
+import { bookedStretch } from '../utils/route';
 
 const PNR_REGEX = /^\d{10}$/;
 
@@ -60,7 +61,9 @@ export default function PnrStatus() {
   };
 
   const canCancel =
-    booking?.status === 'CONFIRMED' && isoFromApiDate(booking.journeyDate) >= todayIso();
+    booking?.status === 'CONFIRMED' &&
+    !booking.journey && // one train of a journey is only cancelled with the whole journey
+    isoFromApiDate(bookedStretch(booking).boardingDate) >= todayIso();
 
   let result = null;
   if (validPnr && loading) {
@@ -84,6 +87,13 @@ export default function PnrStatus() {
         )}
         <ErrorMessage error={cancelError} />
         <BookingDetails booking={booking} />
+        {booking.journey && (
+          <p>
+            This train is part of journey{' '}
+            <Link to={`/journey/${booking.journey.reference}`}>{booking.journey.reference}</Link>. See
+            all its trains, or cancel the whole journey, there.
+          </p>
+        )}
         {canCancel && (
           <button type="button" className="btn btn-danger" onClick={() => setConfirmOpen(true)}>
             Cancel booking

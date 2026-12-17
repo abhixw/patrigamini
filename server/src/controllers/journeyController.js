@@ -1,5 +1,7 @@
 const asyncHandler = require('../utils/asyncHandler');
 const journeyService = require('../services/journeyService');
+const journeyBookingService = require('../services/journeyBookingService');
+const { requesterOf } = require('../utils/auth');
 
 // Adds sub-timings to the Server-Timing header (see app.js): timetable load, seat lookup and
 // the route engine itself, so a slow search shows where its time went.
@@ -27,4 +29,27 @@ const listStations = asyncHandler(async (req, res) => {
   res.json({ success: true, data: stations });
 });
 
-module.exports = { searchJourneys, quoteJourney, listStations };
+const bookJourney = asyncHandler(async (req, res) => {
+  // Only these fields: fares and status are never taken from the client, the owner never from the body.
+  const { classType, segments, passengers, contactPhone } = req.body;
+  const journey = await journeyBookingService.bookJourney({
+    userId: req.user._id,
+    classType,
+    segments,
+    passengers,
+    contactPhone,
+  });
+  res.status(201).json({ success: true, data: journey });
+});
+
+const getJourney = asyncHandler(async (req, res) => {
+  const journey = await journeyBookingService.getJourney(req.params.reference, requesterOf(req));
+  res.json({ success: true, data: journey });
+});
+
+const cancelJourney = asyncHandler(async (req, res) => {
+  const journey = await journeyBookingService.cancelJourney(req.params.reference, requesterOf(req));
+  res.json({ success: true, data: journey });
+});
+
+module.exports = { searchJourneys, quoteJourney, listStations, bookJourney, getJourney, cancelJourney };

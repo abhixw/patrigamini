@@ -64,6 +64,10 @@ const bookingSchema = new mongoose.Schema(
       match: [/^\d{10}$/, 'Contact phone must be exactly 10 digits'],
     },
     cancelledAt: { type: Date },
+    // Only on a train booked as part of a multi-train journey: the journey, and this train's
+    // place in it (0 = first). Such a booking is cancelled with its journey, never on its own.
+    journey: { type: mongoose.Schema.Types.ObjectId, ref: 'Journey' },
+    journeySegment: { type: Number, min: 0 },
   },
   { timestamps: true }
 );
@@ -72,5 +76,7 @@ const bookingSchema = new mongoose.Schema(
 bookingSchema.index({ train: 1, journeyDate: 1 });
 // Speeds up "My bookings" (newest first).
 bookingSchema.index({ user: 1, createdAt: -1 });
+// The trains of one journey, in order. Sparse: most bookings are not part of a journey.
+bookingSchema.index({ journey: 1, journeySegment: 1 }, { sparse: true });
 
 module.exports = mongoose.model('Booking', bookingSchema);
