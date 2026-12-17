@@ -3,7 +3,13 @@ const Booking = require('../models/Booking');
 const SeatInventory = require('../models/SeatInventory');
 const ApiError = require('../utils/ApiError');
 const generatePnr = require('../utils/generatePnr');
-const { toJourneyDate, getWeekday, isPastDate, isBeyondDays } = require('../utils/dateUtils');
+const {
+  toJourneyDate,
+  getWeekday,
+  isPastDate,
+  isBeyondDays,
+  todayUtc,
+} = require('../utils/dateUtils');
 const { BOOKING_WINDOW_DAYS } = require('../config/constants');
 
 const MAX_PNR_ATTEMPTS = 3;
@@ -98,4 +104,51 @@ const createBooking = async ({ trainId, journeyDate, classType, passengers, cont
   }
 };
 
-module.exports = { createBooking, TRAIN_SUMMARY_FIELDS };
+const getBookingByPnr = async (pnr) => {
+  const booking = await Booking.findOne({ pnr }).populate('train', TRAIN_SUMMARY_FIELDS);
+  if (!booking) throw new ApiError(404, 'PNR not found');
+  return booking;
+};
+
+const cancelBooking = async (pnr) => {
+  // ATOMIC: only a booking that is still CONFIRMED (and not in the past) can match, and the
+  // status changes in the same operation. If two cancel requests arrive together, only one
+  // matches; the other gets null. So seats are returned exactly once.
+  // With "find, check status, then save", both requests could see CONFIRMED and both would
+  // give the seats back, creating seats out of nothing.
+  const cancelled = await Booking.findOneAndUpdate(
+    { pnr, status: 'CONFIRMED', journeyDate: { $gte: todayUtc() } },
+    { $set: { status: 'CANCELLED', cancelledAt: new Date() } },
+    { new: true }
+  );
+
+  if (!cancelled) {
+    // Nothing matched: work out why, to return the right error.
+    const existing = await Booking.findOne({ pnr });
+    if (!existing) throw new ApiError(404, 'PNR not found');
+    if (existing.status === 'CANCELLED') throw new ApiError(409, 'Booking is already cancelled');
+    throw new ApiError(400, 'Cannot cancel a booking after the journey date');
+  }
+
+  await SeatInventory.updateOne(
+    { train: cancelled.train, journeyDate: cancelled.journeyDate, classType: cancelled.classType },
+    { $inc: { availableSeats: cancelled.passengers.length } }
+  );
+
+  return cancelled.populate('train', TRAIN_SUMMARY_FIELDS);
+};
+
+// Passenger chart for one train on one date, oldest booking first. Includes cancelled
+// bookings so the admin sees the full history; the status column tells them apart.
+const getPassengerChart = async ({ trainId, date }) =>
+  Booking.find({ train: trainId, journeyDate: toJourneyDate(date) })
+    .sort({ createdAt: 1 })
+    .populate('train', TRAIN_SUMMARY_FIELDS);
+
+module.exports = {
+  createBooking,
+  getBookingByPnr,
+  cancelBooking,
+  getPassengerChart,
+  TRAIN_SUMMARY_FIELDS,
+};

@@ -14,4 +14,19 @@ const createBooking = asyncHandler(async (req, res) => {
   res.status(201).json({ success: true, data: booking });
 });
 
-module.exports = { createBooking };
+const getBookingByPnr = asyncHandler(async (req, res) => {
+  const booking = await bookingService.getBookingByPnr(req.params.pnr);
+  res.json({ success: true, data: booking });
+});
+
+const cancelBooking = asyncHandler(async (req, res) => {
+  const booking = await bookingService.cancelBooking(req.params.pnr);
+  res.json({ success: true, data: booking });
+});
+
+const getPassengerChart = asyncHandler(async (req, res) => {
+  const bookings = await bookingService.getPassengerChart(req.query);
+  res.json({ success: true, data: bookings });
+});
+
+module.exports = { createBooking, getBookingByPnr, cancelBooking, getPassengerChart };

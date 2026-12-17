@@ -1,8 +1,9 @@
 const Train = require('../models/Train');
 const SeatInventory = require('../models/SeatInventory');
+const Booking = require('../models/Booking');
 const ApiError = require('../utils/ApiError');
 const { exactMatchInsensitive } = require('../utils/regex');
-const { toJourneyDate, getWeekday } = require('../utils/dateUtils');
+const { toJourneyDate, getWeekday, todayUtc } = require('../utils/dateUtils');
 
 // Only these fields can be set by a client. Anything else in the body (_id, createdAt, ...)
 // is ignored, which prevents mass assignment.
@@ -47,9 +48,25 @@ const updateTrain = async (id, data) => {
   return train.save();
 };
 
+// A train with upcoming confirmed bookings cannot be deleted: those passengers would hold
+// tickets for a train that no longer exists. The admin can set isActive = false instead.
 const deleteTrain = async (id) => {
   const train = await getTrainById(id);
+
+  const hasUpcomingBookings = await Booking.exists({
+    train: train._id,
+    status: 'CONFIRMED',
+    journeyDate: { $gte: todayUtc() },
+  });
+  if (hasUpcomingBookings) {
+    throw new ApiError(
+      409,
+      'This train has upcoming confirmed bookings and cannot be deleted. Deactivate it instead.'
+    );
+  }
+
   await train.deleteOne();
+  await SeatInventory.deleteMany({ train: train._id });
   return train;
 };
 
