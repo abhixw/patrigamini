@@ -8,6 +8,8 @@ const mongoose = require('mongoose');
 const Train = require('../src/models/Train');
 const Booking = require('../src/models/Booking');
 const SeatInventory = require('../src/models/SeatInventory');
+const User = require('../src/models/User');
+const { PORTALS, signToken } = require('../src/utils/auth');
 const { today, addDays, getWeekday, formatJourneyDate } = require('../src/utils/dateUtils');
 const { invalidateDataStandalone } = require('../src/utils/cache');
 
@@ -23,10 +25,10 @@ const nextRunningDate = (train) => {
   throw new Error(`Train ${train.trainNumber} has no running day`);
 };
 
-const bookOnePassenger = (train, classType, date, n) =>
+const bookOnePassenger = (cookie, train, classType, date, n) =>
   fetch(`${API_URL}/bookings`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Cookie: cookie },
     body: JSON.stringify({
       trainId: train._id.toString(),
       journeyDate: formatJourneyDate(date),
@@ -48,6 +50,16 @@ const run = async () => {
   const date = nextRunningDate(train);
   const inventoryFilter = { train: train._id, journeyDate: date, classType };
 
+  // Booking needs a signed-in user. Create a temporary one and sign its session cookie with
+  // the server's JWT_SECRET (from the same .env), exactly as a login would. It can't log in
+  // (the hash is not a real bcrypt hash) and is deleted at the end.
+  const loadUser = await User.create({
+    name: 'Concurrency Test',
+    email: `load-test-${Date.now()}@railbook.local`,
+    passwordHash: 'not-a-login-account',
+  });
+  const cookie = `${PORTALS.user.cookie}=${signToken(loadUser, 'user')}`;
+
   // Remember the real seat count so it can be put back afterwards, then start from exactly SEATS.
   const original = await SeatInventory.findOne(inventoryFilter).lean();
   await SeatInventory.updateOne(inventoryFilter, { $set: { availableSeats: SEATS } }, { upsert: true });
@@ -59,7 +71,7 @@ const run = async () => {
   );
 
   const results = await Promise.all(
-    Array.from({ length: REQUESTS }, (_, i) => bookOnePassenger(train, classType, date, i + 1))
+    Array.from({ length: REQUESTS }, (_, i) => bookOnePassenger(cookie, train, classType, date, i + 1))
   );
 
   const succeeded = results.filter((r) => r.status === 201);
@@ -76,7 +88,8 @@ const run = async () => {
   console.log(passed ? 'PASS: no overbooking.' : 'FAIL: overbooking or unexpected result!');
 
   // Clean up: remove the test bookings and restore the seat count exactly as it was.
-  await Booking.deleteMany({ pnr: { $in: succeeded.map((r) => r.body.data.pnr) } });
+  await Booking.deleteMany({ user: loadUser._id });
+  await User.deleteOne({ _id: loadUser._id });
   if (original) {
     await SeatInventory.updateOne(inventoryFilter, { $set: { availableSeats: original.availableSeats } });
   } else {

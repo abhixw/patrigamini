@@ -7,6 +7,9 @@ const {
   bookingData,
   nextNonRunningDate,
   passengers,
+  createUser,
+  cookieFor,
+  adminCookie,
 } = require('./helpers');
 
 const seatsLeft = async (train, classType = 'SL') => {
@@ -14,7 +17,17 @@ const seatsLeft = async (train, classType = 'SL') => {
   return inventory ? inventory.availableSeats : null;
 };
 
-const book = (data) => request(app).post('/api/bookings').send(data);
+// Cookie headers for a signed-in user and admin, fresh for every test.
+let user;
+let userAccount;
+let admin;
+beforeEach(async () => {
+  userAccount = await createUser();
+  user = cookieFor(userAccount, 'user');
+  admin = await adminCookie();
+});
+
+const book = (data, cookie = user) => request(app).post('/api/bookings').set('Cookie', cookie).send(data);
 
 describe('Booking API', () => {
   describe('POST /api/bookings', () => {
@@ -119,15 +132,15 @@ describe('Booking API', () => {
       const train = await createTestTrain();
       const { body } = await book(bookingData(train));
 
-      const res = await request(app).get(`/api/bookings/pnr/${body.data.pnr}`);
+      const res = await request(app).get(`/api/bookings/pnr/${body.data.pnr}`).set('Cookie', user);
 
       expect(res.status).toBe(200);
       expect(res.body.data.train.name).toBe('Test Express');
     });
 
     it('returns 400 for a malformed PNR and 404 for an unknown one', async () => {
-      const bad = await request(app).get('/api/bookings/pnr/abc');
-      const unknown = await request(app).get('/api/bookings/pnr/1234567890');
+      const bad = await request(app).get('/api/bookings/pnr/abc').set('Cookie', user);
+      const unknown = await request(app).get('/api/bookings/pnr/1234567890').set('Cookie', user);
 
       expect(bad.status).toBe(400);
       expect(unknown.status).toBe(404);
@@ -140,7 +153,9 @@ describe('Booking API', () => {
       const { body } = await book(bookingData(train, { passengers: passengers(2) }));
       expect(await seatsLeft(train)).toBe(3);
 
-      const res = await request(app).patch(`/api/bookings/pnr/${body.data.pnr}/cancel`);
+      const res = await request(app)
+        .patch(`/api/bookings/pnr/${body.data.pnr}/cancel`)
+        .set('Cookie', user);
 
       expect(res.status).toBe(200);
       expect(res.body.data.status).toBe('CANCELLED');
@@ -154,7 +169,10 @@ describe('Booking API', () => {
       const url = `/api/bookings/pnr/${body.data.pnr}/cancel`;
 
       // Both requests at the same time: exactly one may succeed.
-      const [a, b] = await Promise.all([request(app).patch(url), request(app).patch(url)]);
+      const [a, b] = await Promise.all([
+        request(app).patch(url).set('Cookie', user),
+        request(app).patch(url).set('Cookie', user),
+      ]);
 
       expect([a.status, b.status].sort()).toEqual([200, 409]);
       expect(await seatsLeft(train)).toBe(5);
@@ -164,6 +182,7 @@ describe('Booking API', () => {
       const train = await createTestTrain();
       await Booking.create({
         pnr: '1234567890',
+        user: userAccount._id,
         train: train._id,
         journeyDate: new Date('2020-01-06T00:00:00Z'),
         classType: 'SL',
@@ -172,7 +191,7 @@ describe('Booking API', () => {
         contactPhone: '9876543210',
       });
 
-      const res = await request(app).patch('/api/bookings/pnr/1234567890/cancel');
+      const res = await request(app).patch('/api/bookings/pnr/1234567890/cancel').set('Cookie', user);
 
       expect(res.status).toBe(400);
     });
@@ -185,9 +204,9 @@ describe('Booking API', () => {
       const first = await book(data);
       const second = await book(data);
 
-      const res = await request(app).get(
-        `/api/bookings?trainId=${train._id}&date=${data.journeyDate}`
-      );
+      const res = await request(app)
+        .get(`/api/bookings?trainId=${train._id}&date=${data.journeyDate}`)
+        .set('Cookie', admin);
 
       expect(res.status).toBe(200);
       expect(res.body.data.map((b) => b.pnr)).toEqual([first.body.data.pnr, second.body.data.pnr]);
@@ -199,9 +218,9 @@ describe('Booking API', () => {
       const train = await createTestTrain();
       await book(bookingData(train, { passengers: passengers(2) })); // 600
       const { body } = await book(bookingData(train)); // 300, then cancelled
-      await request(app).patch(`/api/bookings/pnr/${body.data.pnr}/cancel`);
+      await request(app).patch(`/api/bookings/pnr/${body.data.pnr}/cancel`).set('Cookie', user);
 
-      const res = await request(app).get('/api/admin/stats');
+      const res = await request(app).get('/api/admin/stats').set('Cookie', admin);
 
       expect(res.status).toBe(200);
       expect(res.body.data).toMatchObject({

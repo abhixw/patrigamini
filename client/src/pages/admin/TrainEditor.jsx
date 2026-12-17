@@ -1,5 +1,4 @@
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import AdminNav from '../../components/AdminNav';
 import ErrorMessage from '../../components/ErrorMessage';
 import Loader from '../../components/Loader';
 import TrainForm from '../../components/TrainForm';
@@ -46,7 +45,6 @@ export default function TrainEditor() {
           Back to trains
         </Link>
       </div>
-      <AdminNav />
       {content}
     </>
   );

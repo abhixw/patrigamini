@@ -69,7 +69,7 @@ export default function PnrStatus() {
     result =
       error.status === 404 ? (
         <div className="alert alert-info" role="alert">
-          PNR not found. Please check the number and try again.
+          PNR not found in your bookings. Please check the number and try again.
         </div>
       ) : (
         <ErrorMessage error={error} onRetry={reload} />

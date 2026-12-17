@@ -1,4 +1,7 @@
+const bcrypt = require('bcryptjs');
 const Train = require('../src/models/Train');
+const User = require('../src/models/User');
+const { PORTALS, signToken } = require('../src/utils/auth');
 const { today, addDays, getWeekday, formatJourneyDate } = require('../src/utils/dateUtils');
 
 const trainData = (overrides = {}) => ({
@@ -42,7 +45,36 @@ const bookingData = (train, overrides = {}) => ({
   ...overrides,
 });
 
+// --- Accounts and sessions ---------------------------------------------------------------
+const TEST_PASSWORD = 'Password1';
+// Hashed once (cost 4) and reused, so creating users doesn't slow every test down.
+const TEST_PASSWORD_HASH = bcrypt.hashSync(TEST_PASSWORD, 4);
+let userCounter = 0;
+
+const createUser = (overrides = {}) => {
+  userCounter += 1;
+  return User.create({
+    name: `Test User ${userCounter}`,
+    email: `user${userCounter}@test.com`,
+    passwordHash: TEST_PASSWORD_HASH,
+    role: 'user',
+    ...overrides,
+  });
+};
+
+// The Cookie header a browser would send after this account logged in to that portal.
+const cookieFor = (user, portal = user.role) => `${PORTALS[portal].cookie}=${signToken(user, portal)}`;
+
+const userCookie = async (overrides) => cookieFor(await createUser(overrides), 'user');
+const adminCookie = async (overrides) =>
+  cookieFor(await createUser({ role: 'admin', ...overrides }), 'admin');
+
 module.exports = {
+  TEST_PASSWORD,
+  createUser,
+  cookieFor,
+  userCookie,
+  adminCookie,
   trainData,
   createTestTrain,
   nextRunningDate,

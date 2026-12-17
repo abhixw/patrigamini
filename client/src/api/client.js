@@ -3,6 +3,9 @@ import axios from 'axios';
 const client = axios.create({
   baseURL: '/api',
   timeout: 10000,
+  // Send the httpOnly session cookies. (Same origin through the Vite proxy, so this only
+  // matters if the client is served from another origin.)
+  withCredentials: true,
 });
 
 // Every API response is { success, data } or { success: false, error: { message, details } }.
@@ -21,6 +24,12 @@ client.interceptors.response.use(
     } else {
       // No JSON error from our API: the server is down or unreachable.
       message = 'Cannot reach the server. Please check that it is running and try again.';
+    }
+
+    // 401 = the session is missing or has expired. Tell the auth state to re-check, so the
+    // route guards send the visitor to the right login page.
+    if (error.response?.status === 401) {
+      window.dispatchEvent(new Event('railbook:unauthorized'));
     }
 
     const err = new Error(message);

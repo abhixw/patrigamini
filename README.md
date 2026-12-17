@@ -2,7 +2,7 @@
 
 A train reservation system built with the MERN stack (MongoDB, Express, React, Node.js).
 
-Passengers search trains between cities (with a form, or by describing the trip in plain English to an AI search), see live seat availability, book tickets for up to 6 people, and check or cancel their booking with a PNR number. Admins manage trains, view passenger charts and see booking statistics.
+Passengers search trains between cities (with a form, or by describing the trip in plain English to an AI search), see live seat availability, create an account, book tickets for up to 6 people, and check or cancel their own bookings. Admins use a **separate admin portal** (its own login page, layout and session) to manage trains, view passenger charts and see booking statistics.
 
 The core problem it solves is **booking seats safely when many people book at once**: two passengers can never get the last seat, and a cancelled ticket always returns its seats exactly once.
 
@@ -23,6 +23,7 @@ implement the remaining features. I reviewed, tested and verified all of it myse
 | 4 | Remaining backend + frontend | Claude Code | Implemented booking, search, cancellation, admin, React client, tests. | Ran 36 Jest tests; removed the atomic seat check to confirm the overbooking tests fail; ran the concurrency script (10 requests, 2 seats, exactly 2 succeed); clicked through every flow. |
 | 5 | Debugging: server crash on start | Me + Claude Code | EADDRINUSE on port 5000. lsof showed macOS AirPlay Receiver (ControlCenter) owns it. | Moved the API to 5050 in .env, .env.example and server.js. |
 | 6 | AI search + Redis caching | Claude Code | Added natural-language search (Groq API, gpt-oss-120b) and a Redis cache layer with version-based invalidation and a rate limit. | 50 Jest tests (fake Redis + mocked model); tried real sentences against Groq (aliases like Bombay/Calcutta, relative dates, a prompt-injection attempt); removed the cache invalidation to confirm the stale-data tests fail; checked X-Cache HIT/MISS on the live server. |
+| 7 | Authentication + separate admin/user portals | Claude Code | Added register/login with bcrypt and JWT in httpOnly cookies, a separate cookie and login page per portal, role checks on every protected route, and booking ownership. | 68 Jest tests (including 18 auth tests); removed the ownership filter to confirm a test fails; Postman run with both sessions (44 requests, 53 assertions); browser run of both portals, including an open-redirect attempt. |
 
 **What I learned:** AI tools are fast at boilerplate but confidently produce broken code;
 every change needed review, and tests were the only reliable way to know it worked.
@@ -34,31 +35,35 @@ every change needed review, and tests were the only reliable way to know it work
 - Search trains by source, destination and date (only trains that run on that weekday are shown)
 - Live seats left per class (SL, 3A, 2A) with fares
 - Book 1–6 passengers with validation on both client and server
+- Register / log in (an account is needed to book; searching is open to everyone)
 - Booking confirmation with a 10-digit PNR
-- PNR status lookup and cancellation (with confirmation dialog)
+- **My bookings** page, PNR status lookup and cancellation (with confirmation dialog). Passengers only ever see their own bookings
 - **AI search:** type "Bombay to Delhi this Saturday for 2 people, 3AC" and get results directly. The preferred class is highlighted and the booking form starts with the right number of passengers
 
-**Admin**
+**Admin** (separate portal at `/admin`)
+- Own login page, dark sidebar layout and session; admin accounts cannot be registered, only seeded
 - Dashboard: trains, bookings, cancellations, revenue, top 5 trains (MongoDB aggregation)
 - Create, edit and delete trains (running days, classes, seats and fares)
 - A train with upcoming bookings cannot be deleted (it can be deactivated instead)
-- Passenger chart for any train and date
+- Passenger chart for any train and date, including which account made each booking
 
 **Engineering**
+- Authentication: bcrypt password hashes, JWT in httpOnly cookies (one per portal), role checks on every protected API route, rate-limited login
 - Atomic seat reservation and cancellation (no overbooking, no double refunds)
 - Centralized error handling with one consistent JSON error format
 - Validation at two layers: express-validator on requests, Mongoose on the data
 - Redis cache for search results, admin stats and AI answers, invalidated on every write; the app keeps working if Redis is down
 - Redis rate limit on the AI endpoint (10 requests per minute per client)
-- 50 automated tests (Jest, Supertest, in-memory MongoDB, fake Redis, mocked AI model) and a concurrency script
-- Postman collection with 28 assertions
+- 68 automated tests (Jest, Supertest, in-memory MongoDB, fake Redis, mocked AI model) and a concurrency script
+- Postman collection with 44 requests and 53 assertions, run as both a user and an admin
 
 ## Tech stack
 
 | Layer | Technology |
 |-------|------------|
 | Frontend | React 19, React Router 7, Axios, Vite, plain CSS (CSS variables) |
-| Backend | Node.js, Express 4, express-validator, Morgan, CORS |
+| Backend | Node.js, Express 4, express-validator, Morgan, CORS, cookie-parser |
+| Auth | jsonwebtoken (JWT, HS256), bcryptjs |
 | Database | MongoDB with Mongoose 8 |
 | Cache | Redis (ioredis) |
 | AI | Groq API (`groq-sdk`, strict structured outputs), `openai/gpt-oss-120b` |
@@ -71,10 +76,12 @@ flowchart LR
     subgraph Client["React client (Vite, :5173)"]
         Pages --> Hooks["useAsync hook"]
         Pages --> API["api/ (axios + interceptor)"]
+        Pages --> AuthCtx["AuthContext + route guards"]
     end
-    API -- "/api/* (Vite proxy)" --> Routes
+    API -- "/api/* (Vite proxy) + session cookies" --> Routes
     subgraph Server["Express API (:5050)"]
-        Routes --> Validators["validators (express-validator)"]
+        Routes --> Auth["middleware/auth (requireUser / requireAdmin)"]
+        Auth --> Validators["validators (express-validator)"]
         Validators --> Controllers
         Controllers --> Services["services (business rules)"]
         Services --> Models["Mongoose models"]
@@ -89,7 +96,8 @@ flowchart LR
 
 The backend is layered so each file has one job:
 
-- **routes**: URL + HTTP method → validation rules → controller
+- **routes**: URL + HTTP method → auth check → validation rules → controller
+- **middleware/auth**: reads the session cookie, verifies the JWT, loads the account, returns 401/403
 - **validators**: reject bad input with a 400 before any business logic runs
 - **controllers**: read the request, call a service, send `{ success: true, data }`
 - **services**: all business rules (seat reservation, cancellation, search)
@@ -103,25 +111,28 @@ server/
   src/
     app.js, server.js
     config/        db.js, redis.js, constants.js
-    models/        Train, SeatInventory, Booking
-    validators/    trainValidator, bookingValidator, aiValidator, commonRules
-    controllers/   train, booking, admin, ai
-    services/      trainService, bookingService, adminService, aiSearchService, llm
-    routes/        trainRoutes, bookingRoutes, adminRoutes, aiRoutes
-    middleware/    errorHandler, notFound, validate, rateLimit
-    utils/         ApiError, asyncHandler, cache, dateUtils, generatePnr, regex
-  tests/           setup, helpers, trains, bookings, cache, ai, dateUtils
+    models/        Train, SeatInventory, Booking, User
+    validators/    trainValidator, bookingValidator, aiValidator, authValidator, commonRules
+    controllers/   train, booking, admin, ai, auth
+    services/      trainService, bookingService, adminService, aiSearchService, llm, authService
+    routes/        trainRoutes, bookingRoutes, adminRoutes, aiRoutes, authRoutes
+    middleware/    auth, errorHandler, notFound, validate, rateLimit
+    utils/         ApiError, asyncHandler, auth, cache, dateUtils, generatePnr, regex
+  tests/           setup, helpers, auth, trains, bookings, cache, ai, dateUtils
   scripts/         concurrencyTest.js
   seed.js
 client/
   src/
-    api/           client (axios instance), trains, bookings, admin, ai
+    api/           client (axios instance), auth, trains, bookings, admin, ai
+    context/       AuthContext (user + admin sessions)
     hooks/         useAsync, useStations
-    components/    Layout, Field, Loader, ErrorMessage, StatusBadge, ConfirmDialog,
+    components/    Layout (passenger portal), AdminLayout (admin portal), RequireAuth,
+                   AuthForm, Field, Loader, ErrorMessage, StatusBadge, ConfirmDialog,
                    AiSearch, SearchForm, TrainCard, ClassAvailability, PassengerForm,
-                   BookingDetails, TrainForm, AdminNav
+                   BookingDetails, TrainForm
     pages/         Home, SearchResults, BookTicket, BookingConfirmation, PnrStatus,
-                   NotFound, admin/{Dashboard, TrainList, TrainEditor, PassengerChart}
+                   MyBookings, Login, Register, NotFound,
+                   admin/{AdminLogin, Dashboard, TrainList, TrainEditor, PassengerChart}
 ```
 
 ## Data models
@@ -130,7 +141,9 @@ client/
 
 **SeatInventory**: one live seat counter per train + journey date + class. A **unique compound index** on `{ train, journeyDate, classType }` guarantees there is never more than one counter to book from. It is created lazily on the first booking for that date.
 
-**Booking**: `pnr` (10 digits, unique), `train`, `journeyDate`, `classType`, `passengers[]` (1–6, each with name, age 1–120 and gender), `totalFare` (calculated on the server), `status` (CONFIRMED/CANCELLED), `contactPhone`, `cancelledAt`.
+**User**: `name`, `email` (unique, stored lowercase), `passwordHash` (bcrypt, never returned by the API), `role` (`user` or `admin`).
+
+**Booking**: `pnr` (10 digits, unique), `user` (who booked it), `train`, `journeyDate`, `classType`, `passengers[]` (1–6, each with name, age 1–120 and gender), `totalFare` (calculated on the server), `status` (CONFIRMED/CANCELLED), `contactPhone`, `cancelledAt`.
 
 Journey dates are stored as **midnight UTC** (for example `2026-12-19T00:00:00.000Z`), so a calendar day always maps to the same value whatever the server's time zone is. "Today" is the current date in **India (Asia/Kolkata)**, on both server and client.
 
@@ -138,21 +151,31 @@ Journey dates are stored as **midnight UTC** (for example `2026-12-19T00:00:00.0
 
 All responses are `{ success: true, data }` or `{ success: false, error: { message, details } }`.
 
-| Method | Endpoint | Description | Errors |
-|--------|----------|-------------|--------|
-| GET | `/api/health` | Health check | |
-| GET | `/api/trains?source=&destination=` | List trains (optional case-insensitive filters) | 400 |
-| POST | `/api/trains` | Create train | 400 validation, 409 duplicate number |
-| GET | `/api/trains/search?from=&to=&date=` | Trains running that day, with seats left | 400 (bad/past date, >120 days) |
-| GET | `/api/trains/:id` | Get one train | 400 invalid id, 404 |
-| PUT | `/api/trains/:id` | Update train (partial) | 400, 404, 409 |
-| DELETE | `/api/trains/:id` | Delete train | 404, 409 upcoming bookings |
-| POST | `/api/bookings` | Book seats | 400, 404 train, 409 not enough seats |
-| GET | `/api/bookings/pnr/:pnr` | Booking by PNR | 400, 404 |
-| PATCH | `/api/bookings/pnr/:pnr/cancel` | Cancel booking | 400 past journey, 404, 409 already cancelled |
-| GET | `/api/bookings?trainId=&date=` | Passenger chart | 400 |
-| GET | `/api/admin/stats` | Dashboard statistics | |
-| POST | `/api/ai/search` | `{ "query": "..." }` → validated `{ from, to, date, passengers, classType, missing, complete }` | 400, 429 rate limit, 502/503 AI unavailable |
+**Access:** Public = anyone. User = logged in to the passenger portal. Admin = logged in to the admin portal. Signed out → `401`; signed in but the wrong portal (for example a user calling an admin route) → `403`.
+
+| Method | Endpoint | Access | Description | Errors |
+|--------|----------|--------|-------------|--------|
+| GET | `/api/health` | Public | Health check | |
+| POST | `/api/auth/register` | Public | Create a passenger account and log in | 400, 409 email in use, 429 |
+| POST | `/api/auth/login` | Public | Passenger login (sets `railbook_user` cookie) | 400, 401, 429 |
+| POST | `/api/auth/logout` | Public | Clear the passenger session | |
+| GET | `/api/auth/me` | Public | Current passenger, or `null` | |
+| POST | `/api/admin/auth/login` | Public | Admin login (sets `railbook_admin` cookie) | 400, 401, 429 |
+| POST | `/api/admin/auth/logout` | Public | Clear the admin session | |
+| GET | `/api/admin/auth/me` | Public | Current admin, or `null` | |
+| GET | `/api/trains?source=&destination=` | Public | List trains (optional case-insensitive filters) | 400 |
+| GET | `/api/trains/search?from=&to=&date=` | Public | Trains running that day, with seats left | 400 (bad/past date, >120 days) |
+| GET | `/api/trains/:id` | Public | Get one train | 400 invalid id, 404 |
+| POST | `/api/trains` | Admin | Create train | 400 validation, 409 duplicate number |
+| PUT | `/api/trains/:id` | Admin | Update train (partial) | 400, 404, 409 |
+| DELETE | `/api/trains/:id` | Admin | Delete train | 404, 409 upcoming bookings |
+| POST | `/api/bookings` | User | Book seats (the owner is the logged-in user) | 400, 404 train, 409 not enough seats |
+| GET | `/api/bookings/mine` | User | My bookings, newest first | |
+| GET | `/api/bookings/pnr/:pnr` | User (own) or Admin | Booking by PNR | 400, 404 (also for another user's PNR) |
+| PATCH | `/api/bookings/pnr/:pnr/cancel` | User (own) or Admin | Cancel booking | 400 past journey, 404, 409 already cancelled |
+| GET | `/api/bookings?trainId=&date=` | Admin | Passenger chart | 400 |
+| GET | `/api/admin/stats` | Admin | Dashboard statistics | |
+| POST | `/api/ai/search` | Public | `{ "query": "..." }` → validated `{ from, to, date, passengers, classType, missing, complete }` | 400, 429 rate limit, 502/503 AI unavailable |
 
 Search, stats and AI search responses carry an `X-Cache: HIT | MISS | OFF` header showing whether Redis answered.
 
@@ -220,6 +243,24 @@ PASS: no overbooking.
 
 The Jest suite also checks this (8 parallel requests on 3 seats → exactly 3 succeed). When the `$gte` condition is removed, those tests fail.
 
+## Authentication and the two portals
+
+**Two portals, two sessions.** The passenger site (`/`) and the admin portal (`/admin`) have separate login pages, separate layouts and separate session cookies (`railbook_user`, `railbook_admin`). The same browser can be signed in to both at once, and logging out of one doesn't affect the other. The admin session lasts 8 hours and the passenger session 7 days.
+
+**How a request is checked** (`server/src/middleware/auth.js`):
+
+1. Read the portal's cookie and verify the JWT signature and expiry (`HS256`, pinned so a token can't pick another algorithm).
+2. Load the account from MongoDB on every request, so deleting an account or changing its role takes effect immediately, not when the token expires.
+3. Check the role. No valid session → `401`. Valid session for the wrong portal → `403`. A user token copied into the admin cookie is still rejected, because the role comes from the database.
+
+**Design choices**
+
+- **httpOnly cookies, not localStorage.** Page JavaScript can't read the token, so an XSS bug can't steal it. `SameSite=Lax` stops other sites from sending the cookie with a cross-site POST (CSRF), and `Secure` is on in production.
+- **Passwords** are hashed with bcrypt (cost 10). Login gives the same "Invalid email or password" for an unknown email, a wrong password and the wrong portal, and takes the same time either way (a dummy hash is compared when the email doesn't exist), so it doesn't reveal which emails are registered or which accounts are admins. Login and register are rate-limited to 10 per minute per client.
+- **No admin sign-up.** Registration always creates a `user`, whatever the request body says. Admins are created by `npm run seed`.
+- **Booking ownership is in the query.** A user's PNR lookup and cancel run with `{ pnr, user: <their id> }`, so another user's PNR returns `404`, not `403` (a 403 would confirm the PNR exists). The owner of a new booking always comes from the session, never from the request body.
+- **The client guards are only for convenience.** `RequireUser` / `RequireAdmin` send signed-out visitors to the right login page and back afterwards (`?next=` is checked so it can't redirect to another site). The real protection is the server check on every API call. If a session expires while a page is open, the first `401` makes the app re-check and show the login page.
+
 ## Redis caching
 
 `utils/cache.js` is a read-through cache: look in Redis, otherwise compute from MongoDB and store the result with a TTL.
@@ -261,13 +302,22 @@ git clone https://github.com/abhixw/railbook-mern.git
 cd railbook-mern
 
 cd server
-cp .env.example .env      # PORT, MONGO_URI, REDIS_URL; add GROQ_API_KEY for AI search
+cp .env.example .env      # then set JWT_SECRET (openssl rand -hex 48); add GROQ_API_KEY for AI search
 npm install
-npm run seed              # loads 10 sample trains (and clears bookings)
+npm run seed              # loads 10 sample trains, clears bookings, creates the demo accounts
 
 cd ../client
 npm install
 ```
+
+**Demo accounts** (created by the seed; change them with the `SEED_*` variables in `.env`):
+
+| Portal | URL | Email | Password |
+|--------|-----|-------|----------|
+| Passenger | http://localhost:5173/login | `demo@railbook.com` | `Demo@1234` |
+| Admin | http://localhost:5173/admin/login | `admin@railbook.com` | `Admin@1234` |
+
+`JWT_SECRET` is required: the server refuses to start without one of at least 32 characters, and in production it also rejects the example value.
 
 > On macOS, port 5000 is used by the AirPlay Receiver, which is why the API uses **5050**.
 
@@ -287,22 +337,22 @@ npm run dev
 
 Open **http://localhost:5173**. The Vite dev server proxies `/api` to the backend, so no CORS setup is needed.
 
-To try it: search **Delhi → Mumbai** for a Saturday (the daily Rajdhani and the Tue/Thu/Sat Garib Rath both appear), or for a Friday (only the Rajdhani appears).
+To try it: search **Delhi → Mumbai** for a Saturday (the daily Rajdhani and the Tue/Thu/Sat Garib Rath both appear), or for a Friday (only the Rajdhani appears). Clicking **Book** asks you to log in (use the demo account or register), then returns you to the booking form. The admin portal is linked in the footer, or open `/admin`.
 
 ## Testing
 
 ```bash
 cd server
-npm test                 # 50 tests: in-memory MongoDB, fake Redis, mocked AI model (no real services, no API cost)
-npm run concurrency      # needs the API running; proves no overbooking
+npm test                 # 68 tests: in-memory MongoDB, fake Redis, mocked AI model (no real services, no API cost)
+npm run concurrency      # needs the API running; proves no overbooking (uses a temporary signed-in user)
 ```
 
-What the tests cover: train CRUD and validation (400/404/409), validators running on update, weekday-aware search, seat decrement, overbooking (sequential and parallel), server-side fare, past and non-running dates, inactive trains, seat rollback when saving fails, PNR lookup, cancellation restoring seats, double cancellation (parallel), passenger chart order, admin stats, date utilities and PNR format; cache HIT/MISS, no stale seats after booking/cancel/train edit, app working with Redis missing or failing; AI search field validation, AI answer caching, missing API key (503), invalid model output (502) and the rate limit (429).
+What the tests cover: registration (role can't be set by the client, duplicate email, weak password, hash never returned), login on each portal (generic 401, portals kept apart, rate limit), `/me`, logout, tampered and deleted-account tokens, 401/403 on protected routes, booking ownership (another user's PNR → 404, can't cancel it, admin can see it, owner taken from the session), My bookings; train CRUD and validation (400/404/409), validators running on update, weekday-aware search, seat decrement, overbooking (sequential and parallel), server-side fare, past and non-running dates, inactive trains, seat rollback when saving fails, PNR lookup, cancellation restoring seats, double cancellation (parallel), passenger chart order, admin stats, date utilities and PNR format; cache HIT/MISS, no stale seats after booking/cancel/train edit, app working with Redis missing or failing; AI search field validation, AI answer caching, missing API key (503), invalid model output (502) and the rate limit (429).
 
-**Postman:** import `docs/RailBook.postman_collection.json`. Requests save the created train id and PNR into collection variables, so run the collection in order (or `npx newman run docs/RailBook.postman_collection.json`). It has 27 requests and 28 assertions.
+**Postman:** import `docs/RailBook.postman_collection.json`. Requests save the created train id and PNR into collection variables, so run the collection in order (or `npx newman run docs/RailBook.postman_collection.json`). It has 44 requests and 53 assertions. Run `npm run seed` first: the Auth folder logs in the demo user and the admin, and Postman keeps both cookies for the rest of the run.
 
 **Manual end-to-end:** every flow below was checked in the browser (desktop and a 390px mobile viewport):
-search → results → book (1–6 passengers, validation) → confirmation → PNR lookup → cancel → admin dashboard → create/edit/delete train (duplicate number and source = destination rejected) → delete blocked by upcoming booking → passenger chart → unknown URL shows 404 page.
+search → Book redirects to login → wrong password → login returns to the booking form → book (1–6 passengers, validation) → confirmation → PNR lookup → cancel → My bookings → register a new account (duplicate email rejected) → that account can't see the first user's PNR and is sent to the admin login at `/admin` → passenger account rejected by the admin login → admin login → dashboard → create/edit/delete train (duplicate number and source = destination rejected) → delete blocked by upcoming booking → passenger chart (shows who booked) → admin logout keeps the passenger signed in → `?next=//evil.example.com` is ignored → unknown URL shows 404 page.
 
 ## Screenshots
 
@@ -314,13 +364,17 @@ search → results → book (1–6 passengers, validation) → confirmation → 
 | ![Train form errors](docs/screenshots/09-admin-train-form-error.png) | ![Passenger chart](docs/screenshots/11-admin-passenger-chart.png) |
 | ![Mobile results](docs/screenshots/12-mobile-results.png) | ![Mobile booking](docs/screenshots/13-mobile-booking-form.png) |
 | ![AI search](docs/screenshots/14-ai-search.png) | ![AI search results](docs/screenshots/15-ai-results.png) |
+| ![Passenger login](docs/screenshots/16-user-login.png) | ![Register](docs/screenshots/17-register.png) |
+| ![My bookings](docs/screenshots/18-my-bookings.png) | ![Admin login](docs/screenshots/19-admin-login.png) |
+| ![Mobile admin portal](docs/screenshots/20-mobile-admin.png) | |
 
 
 
 
 ## Known limitations and future improvements
 
-- **No authentication:** admin pages are open. Next step: JWT login with an admin role.
+- **Sessions can't be revoked early:** logout deletes the cookie, but a copied token stays valid until it expires (7 days for passengers, 8 hours for admins). Short-lived access tokens with refresh tokens, or a server-side session store, would fix this.
+- **No password reset, email verification or account settings** yet; admins can only be added through the seed script.
 - **No waitlist, RAC or payments.** A sold-out class simply cannot be booked.
 - **One source and destination per train:** no intermediate stations or partial-route bookings.
 - **Seats are counted, not assigned:** no coach/berth numbers or berth preferences.

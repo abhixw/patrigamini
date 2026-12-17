@@ -1,12 +1,26 @@
 const request = require('supertest');
 const app = require('../src/app');
 const { setRedisClient } = require('../src/config/redis');
-const { createTestTrain, nextRunningDate, bookingData, passengers } = require('./helpers');
+const {
+  createTestTrain,
+  nextRunningDate,
+  bookingData,
+  passengers,
+  userCookie,
+  adminCookie,
+} = require('./helpers');
 
 const search = (date) => request(app).get(`/api/trains/search?from=Delhi&to=Mumbai&date=${date}`);
 const slSeats = (res) => res.body.data[0].classes.find((c) => c.type === 'SL').availableSeats;
 
 describe('Redis caching', () => {
+  let user;
+  let admin;
+  beforeEach(async () => {
+    user = await userCookie();
+    admin = await adminCookie();
+  });
+
   it('serves the second identical search from the cache', async () => {
     const train = await createTestTrain();
     const date = nextRunningDate(train);
@@ -36,14 +50,14 @@ describe('Redis caching', () => {
     expect(slSeats(await search(date))).toBe(5); // cached
 
     const booked = await request(app)
-      .post('/api/bookings')
+      .post('/api/bookings').set('Cookie', user)
       .send(bookingData(train, { journeyDate: date, passengers: passengers(2) }));
 
     const afterBooking = await search(date);
     expect(afterBooking.headers['x-cache']).toBe('MISS');
     expect(slSeats(afterBooking)).toBe(3);
 
-    await request(app).patch(`/api/bookings/pnr/${booked.body.data.pnr}/cancel`);
+    await request(app).patch(`/api/bookings/pnr/${booked.body.data.pnr}/cancel`).set('Cookie', user);
     expect(slSeats(await search(date))).toBe(5);
   });
 
@@ -52,7 +66,7 @@ describe('Redis caching', () => {
     const date = nextRunningDate(train);
     await search(date);
 
-    await request(app).put(`/api/trains/${train._id}`).send({ name: 'Renamed Express' });
+    await request(app).put(`/api/trains/${train._id}`).set('Cookie', admin).send({ name: 'Renamed Express' });
     const res = await search(date);
 
     expect(res.headers['x-cache']).toBe('MISS');
@@ -61,13 +75,13 @@ describe('Redis caching', () => {
 
   it('caches admin stats and refreshes them after a booking', async () => {
     const train = await createTestTrain();
-    const first = await request(app).get('/api/admin/stats');
-    const cached = await request(app).get('/api/admin/stats');
+    const first = await request(app).get('/api/admin/stats').set('Cookie', admin);
+    const cached = await request(app).get('/api/admin/stats').set('Cookie', admin);
     expect(cached.headers['x-cache']).toBe('HIT');
     expect(first.body.data.totalBookings).toBe(0);
 
-    await request(app).post('/api/bookings').send(bookingData(train));
-    const after = await request(app).get('/api/admin/stats');
+    await request(app).post('/api/bookings').set('Cookie', user).send(bookingData(train));
+    const after = await request(app).get('/api/admin/stats').set('Cookie', admin);
 
     expect(after.headers['x-cache']).toBe('MISS');
     expect(after.body.data.totalBookings).toBe(1);
@@ -94,7 +108,7 @@ describe('Redis caching', () => {
     const train = await createTestTrain();
 
     const res = await search(nextRunningDate(train));
-    const booking = await request(app).post('/api/bookings').send(bookingData(train));
+    const booking = await request(app).post('/api/bookings').set('Cookie', user).send(bookingData(train));
 
     expect(res.status).toBe(200);
     expect(booking.status).toBe(201);

@@ -153,13 +153,6 @@ a {
   margin: calc(-1 * var(--space-3)) 0 var(--space-4);
 }
 
-.admin-nav {
-  display: flex;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-  margin-bottom: var(--space-6);
-}
-
 /* ---------- Cards ---------- */
 
 .card {
@@ -740,6 +733,185 @@ tr:last-child td {
   margin-top: var(--space-6);
 }
 
+/* ---------- Passenger portal: account area ---------- */
+
+.nav-account {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 36px;
+}
+
+.nav-user {
+  color: #dbeafe;
+  font-weight: 500;
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-button {
+  background: none;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.nav-register {
+  background: #fff;
+  color: var(--color-primary);
+  border-color: #fff;
+}
+
+.footer-inner {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.footer a {
+  color: var(--color-muted);
+}
+
+/* ---------- Login / register ---------- */
+
+.auth-card {
+  max-width: 420px;
+  margin: var(--space-6) auto;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.btn-block {
+  width: 100%;
+}
+
+.auth-switch {
+  margin: var(--space-4) 0 0;
+  text-align: center;
+}
+
+.auth-demo {
+  display: block;
+  margin-top: var(--space-3);
+  text-align: center;
+}
+
+/* ---------- Admin portal ---------- */
+
+.admin-login-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  background: linear-gradient(160deg, #0f172a, #1e293b);
+}
+
+.admin-login-page .auth-card {
+  width: 100%;
+  margin: 0;
+}
+
+.admin-login-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 1.1rem;
+  margin-bottom: var(--space-4);
+}
+
+.admin-shell {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 240px 1fr;
+}
+
+.admin-sidebar {
+  background: #0f172a;
+  color: #cbd5e1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-6) var(--space-4);
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+
+.admin-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: #fff;
+  font-size: 1.15rem;
+  text-decoration: none;
+}
+
+.admin-brand strong,
+.admin-login-brand strong {
+  color: #60a5fa;
+}
+
+.admin-menu {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.admin-link {
+  color: #cbd5e1;
+  text-decoration: none;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  font-weight: 500;
+}
+
+.admin-link:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+}
+
+.admin-link.active {
+  background: var(--color-primary);
+  color: #fff;
+}
+
+.admin-account {
+  margin-top: auto;
+  border-top: 1px solid #1e293b;
+  padding-top: var(--space-4);
+  font-size: 0.875rem;
+}
+
+.admin-account-name {
+  color: #fff;
+  font-weight: 600;
+}
+
+.admin-account-email {
+  color: #94a3b8;
+  overflow-wrap: anywhere;
+  margin-bottom: var(--space-3);
+}
+
+.admin-site-link {
+  display: block;
+  margin-top: var(--space-3);
+  color: #94a3b8;
+}
+
+.admin-main {
+  min-width: 0; /* lets wide tables scroll inside .table-wrap instead of widening the page */
+  padding: var(--space-6) var(--space-8) var(--space-8);
+}
+
 /* ---------- Small screens ---------- */
 
 @media (max-width: 640px) {
@@ -774,5 +946,49 @@ tr:last-child td {
 
   .ai-row {
     flex-direction: column;
+  }
+}
+
+/* The admin sidebar becomes a top bar on tablets and phones. */
+@media (max-width: 860px) {
+  .admin-shell {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-sidebar {
+    position: static;
+    height: auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .admin-menu {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .admin-account {
+    margin: 0 0 0 auto;
+    border: 0;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .admin-account-name,
+  .admin-account-email {
+    display: none;
+  }
+
+  .admin-site-link {
+    margin: 0;
+  }
+
+  .admin-main {
+    padding: var(--space-4);
   }
 }

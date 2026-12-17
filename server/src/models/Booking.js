@@ -32,6 +32,8 @@ const bookingSchema = new mongoose.Schema(
       unique: true,
       match: [/^\d{10}$/, 'PNR must be exactly 10 digits'],
     },
+    // The account that made the booking. Users can only see and cancel their own bookings.
+    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     train: { type: mongoose.Schema.Types.ObjectId, ref: 'Train', required: true },
     journeyDate: { type: Date, required: true },
     classType: { type: String, enum: ['SL', '3A', '2A'], required: true },
@@ -56,5 +58,7 @@ const bookingSchema = new mongoose.Schema(
 
 // Speeds up the passenger chart and the "does this train have upcoming bookings" check.
 bookingSchema.index({ train: 1, journeyDate: 1 });
+// Speeds up "My bookings" (newest first).
+bookingSchema.index({ user: 1, createdAt: -1 });
 
 module.exports = mongoose.model('Booking', bookingSchema);

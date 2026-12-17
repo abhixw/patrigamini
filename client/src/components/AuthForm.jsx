@@ -1,0 +1,106 @@
+import { useState } from 'react';
+import Field from './Field';
+import ErrorMessage from './ErrorMessage';
+import { fieldErrorsFromApi } from '../utils/format';
+
+const EMAIL_REGEX = /^\S+@\S+\.\S+$/;
+
+// Same rules as the server, checked here first so the visitor gets instant feedback.
+const validate = (values, isRegister) => {
+  const errors = {};
+  if (isRegister) {
+    const name = values.name.trim();
+    if (name.length < 2 || name.length > 50) errors.name = 'Name must be 2 to 50 characters';
+  }
+  if (!EMAIL_REGEX.test(values.email.trim())) errors.email = 'Enter a valid email address';
+  if (!values.password) {
+    errors.password = 'Password is required';
+  } else if (isRegister) {
+    if (values.password.length < 8 || values.password.length > 72) {
+      errors.password = 'Password must be 8 to 72 characters';
+    } else if (!/[A-Za-z]/.test(values.password) || !/\d/.test(values.password)) {
+      errors.password = 'Password must contain a letter and a number';
+    }
+    if (values.confirm !== values.password) errors.confirm = 'Passwords do not match';
+  }
+  return errors;
+};
+
+// Login and register form, used by the user portal and the admin portal.
+// onSubmit receives { name?, email, password } and throws the API error on failure.
+export default function AuthForm({ mode = 'login', submitLabel, onSubmit, idPrefix = 'auth' }) {
+  const isRegister = mode === 'register';
+  const [values, setValues] = useState({ name: '', email: '', password: '', confirm: '' });
+  const [errors, setErrors] = useState({});
+  const [submitError, setSubmitError] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const update = (field) => (event) => {
+    setValues((prev) => ({ ...prev, [field]: event.target.value }));
+    setErrors((prev) => ({ ...prev, [field]: undefined }));
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    const found = validate(values, isRegister);
+    setErrors(found);
+    setSubmitError(null);
+    if (Object.keys(found).length) return;
+
+    setSubmitting(true);
+    try {
+      const { name, email, password } = values;
+      await onSubmit(isRegister ? { name: name.trim(), email: email.trim(), password } : { email: email.trim(), password });
+    } catch (err) {
+      setErrors(fieldErrorsFromApi(err.details));
+      setSubmitError(err);
+      // Never keep a rejected password in the form.
+      setValues((prev) => ({ ...prev, password: '', confirm: '' }));
+      setSubmitting(false);
+    }
+  };
+
+  const id = (field) => `${idPrefix}-${field}`;
+
+  return (
+    <form onSubmit={handleSubmit} noValidate className="auth-form">
+      <ErrorMessage error={submitError && !submitError.details?.length ? submitError : null} />
+
+      {isRegister && (
+        <Field id={id('name')} label="Full name" error={errors.name}>
+          <input autoComplete="name" value={values.name} onChange={update('name')} />
+        </Field>
+      )}
+      <Field id={id('email')} label="Email" error={errors.email}>
+        <input type="email" autoComplete="email" value={values.email} onChange={update('email')} />
+      </Field>
+      <Field
+        id={id('password')}
+        label="Password"
+        error={errors.password}
+        hint={isRegister ? 'At least 8 characters, with a letter and a number' : undefined}
+      >
+        <input
+          type="password"
+          autoComplete={isRegister ? 'new-password' : 'current-password'}
+          value={values.password}
+          onChange={update('password')}
+        />
+      </Field>
+      {isRegister && (
+        <Field id={id('confirm')} label="Confirm password" error={errors.confirm}>
+          <input
+            type="password"
+            autoComplete="new-password"
+            value={values.confirm}
+            onChange={update('confirm')}
+          />
+        </Field>
+      )}
+
+      <button type="submit" className="btn btn-primary btn-block" disabled={submitting}>
+        {submitting ? 'Please wait...' : submitLabel}
+      </button>
+    </form>
+  );
+}

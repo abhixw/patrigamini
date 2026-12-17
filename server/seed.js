@@ -4,6 +4,8 @@ const connectDB = require('./src/config/db');
 const Train = require('./src/models/Train');
 const Booking = require('./src/models/Booking');
 const SeatInventory = require('./src/models/SeatInventory');
+const User = require('./src/models/User');
+const { hashPassword } = require('./src/services/authService');
 const { invalidateDataStandalone } = require('./src/utils/cache');
 
 const DAILY = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -141,6 +143,37 @@ const trains = [
   },
 ];
 
+// Demo accounts. Admins can only be created here: the API has no way to register one.
+// Override the defaults with environment variables for any shared deployment.
+const accounts = [
+  {
+    name: 'RailBook Admin',
+    email: process.env.SEED_ADMIN_EMAIL || 'admin@railbook.com',
+    password: process.env.SEED_ADMIN_PASSWORD || 'Admin@1234',
+    passwordFromEnv: Boolean(process.env.SEED_ADMIN_PASSWORD),
+    role: 'admin',
+  },
+  {
+    name: 'Demo User',
+    email: process.env.SEED_USER_EMAIL || 'demo@railbook.com',
+    password: process.env.SEED_USER_PASSWORD || 'Demo@1234',
+    passwordFromEnv: Boolean(process.env.SEED_USER_PASSWORD),
+    role: 'user',
+  },
+];
+
+// Upsert by email: re-running the seed resets these two accounts but keeps everyone else's.
+const seedAccounts = async () => {
+  for (const { name, email, password, role } of accounts) {
+    const passwordHash = await hashPassword(password);
+    await User.updateOne(
+      { email: email.toLowerCase() },
+      { $set: { name, passwordHash, role } },
+      { upsert: true, runValidators: true }
+    );
+  }
+};
+
 const seed = async () => {
   await connectDB();
 
@@ -159,6 +192,14 @@ const seed = async () => {
   await invalidateDataStandalone(); // cached searches/stats refer to the old data
   console.log(`Inserted ${inserted.length} train(s):`);
   inserted.forEach((t) => console.log(`  ${t.trainNumber}  ${t.name} (${t.source} -> ${t.destination})`));
+
+  await seedAccounts();
+  console.log('Demo accounts:');
+  accounts.forEach((a) =>
+    console.log(
+      `  ${a.role.padEnd(5)}  ${a.email}  /  ${a.passwordFromEnv ? '(password from .env)' : a.password}`
+    )
+  );
 };
 
 seed()

@@ -49,7 +49,18 @@ const saveWithUniquePnr = async (data) => {
   }
 };
 
-const createBooking = async ({ trainId, journeyDate, classType, passengers, contactPhone }) => {
+// A user may only reach their own bookings. The owner is part of the query itself, so another
+// user's PNR simply isn't found (404). Returning 403 instead would confirm that the PNR exists.
+const pnrFilter = (pnr, { userId, isAdmin }) => (isAdmin ? { pnr } : { pnr, user: userId });
+
+const createBooking = async ({
+  userId,
+  trainId,
+  journeyDate,
+  classType,
+  passengers,
+  contactPhone,
+}) => {
   // 1. Check the request makes sense for this train and date.
   const date = toJourneyDate(journeyDate);
   if (!date) throw new ApiError(400, 'Journey date must be a valid date in YYYY-MM-DD format');
@@ -92,6 +103,7 @@ const createBooking = async ({ trainId, journeyDate, classType, passengers, cont
   try {
     // 4 + 5. Fare is always calculated on the server; anything the client sent is ignored.
     const booking = await saveWithUniquePnr({
+      user: userId,
       train: train._id,
       journeyDate: date,
       classType,
@@ -109,27 +121,30 @@ const createBooking = async ({ trainId, journeyDate, classType, passengers, cont
   }
 };
 
-const getBookingByPnr = async (pnr) => {
-  const booking = await Booking.findOne({ pnr }).populate('train', TRAIN_SUMMARY_FIELDS);
+const getBookingByPnr = async (pnr, requester) => {
+  const booking = await Booking.findOne(pnrFilter(pnr, requester)).populate(
+    'train',
+    TRAIN_SUMMARY_FIELDS
+  );
   if (!booking) throw new ApiError(404, 'PNR not found');
   return booking;
 };
 
-const cancelBooking = async (pnr) => {
+const cancelBooking = async (pnr, requester) => {
   // ATOMIC: only a booking that is still CONFIRMED (and not in the past) can match, and the
   // status changes in the same operation. If two cancel requests arrive together, only one
   // matches; the other gets null. So seats are returned exactly once.
   // With "find, check status, then save", both requests could see CONFIRMED and both would
   // give the seats back, creating seats out of nothing.
   const cancelled = await Booking.findOneAndUpdate(
-    { pnr, status: 'CONFIRMED', journeyDate: { $gte: today() } },
+    { ...pnrFilter(pnr, requester), status: 'CONFIRMED', journeyDate: { $gte: today() } },
     { $set: { status: 'CANCELLED', cancelledAt: new Date() } },
     { new: true }
   );
 
   if (!cancelled) {
     // Nothing matched: work out why, to return the right error.
-    const existing = await Booking.findOne({ pnr });
+    const existing = await Booking.findOne(pnrFilter(pnr, requester));
     if (!existing) throw new ApiError(404, 'PNR not found');
     if (existing.status === 'CANCELLED') throw new ApiError(409, 'Booking is already cancelled');
     throw new ApiError(400, 'Cannot cancel a booking after the journey date');
@@ -144,16 +159,22 @@ const cancelBooking = async (pnr) => {
   return cancelled.populate('train', TRAIN_SUMMARY_FIELDS);
 };
 
+// "My bookings": the signed-in user's bookings, newest first.
+const getBookingsForUser = (userId) =>
+  Booking.find({ user: userId }).sort({ createdAt: -1 }).populate('train', TRAIN_SUMMARY_FIELDS);
+
 // Passenger chart for one train on one date, oldest booking first. Includes cancelled
 // bookings so the admin sees the full history; the status column tells them apart.
 const getPassengerChart = async ({ trainId, date }) =>
   Booking.find({ train: trainId, journeyDate: toJourneyDate(date) })
     .sort({ createdAt: 1 })
-    .populate('train', TRAIN_SUMMARY_FIELDS);
+    .populate('train', TRAIN_SUMMARY_FIELDS)
+    .populate('user', 'name email');
 
 module.exports = {
   createBooking,
   getBookingByPnr,
+  getBookingsForUser,
   cancelBooking,
   getPassengerChart,
   TRAIN_SUMMARY_FIELDS,

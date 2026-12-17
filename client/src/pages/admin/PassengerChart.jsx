@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import AdminNav from '../../components/AdminNav';
 import ErrorMessage from '../../components/ErrorMessage';
 import Field from '../../components/Field';
 import Loader from '../../components/Loader';
@@ -65,6 +64,7 @@ export default function PassengerChart() {
                   <th scope="col">Gender</th>
                   <th scope="col">Class</th>
                   <th scope="col">Phone</th>
+                  <th scope="col">Booked by</th>
                   <th scope="col">Status</th>
                   <th scope="col">Booked at</th>
                 </tr>
@@ -79,6 +79,7 @@ export default function PassengerChart() {
                     <td>{passenger.gender}</td>
                     <td>{booking.classType}</td>
                     <td>{booking.contactPhone}</td>
+                    <td>{booking.user ? booking.user.email : '—'}</td>
                     <td>
                       <StatusBadge status={booking.status} />
                     </td>
@@ -96,7 +97,6 @@ export default function PassengerChart() {
   return (
     <>
       <h1>Passenger chart</h1>
-      <AdminNav />
       <form className="card" onSubmit={handleSubmit} noValidate>
         {trains.error && <ErrorMessage error={trains.error} onRetry={trains.reload} />}
         <div className="form-grid">

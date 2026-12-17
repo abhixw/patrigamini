@@ -1,6 +1,7 @@
 const express = require('express');
 const validate = require('../middleware/validate');
 const controller = require('../controllers/trainController');
+const { requireAdmin } = require('../middleware/auth');
 const {
   trainIdRule,
   createTrainRules,
@@ -11,10 +12,12 @@ const {
 
 const router = express.Router();
 
+// Reading trains is public (anyone can search). Creating, editing and deleting is admin-only.
+
 router
   .route('/')
   .get(listTrainRules, validate, controller.listTrains)
-  .post(createTrainRules, validate, controller.createTrain);
+  .post(requireAdmin, createTrainRules, validate, controller.createTrain);
 
 // Must be registered BEFORE '/:id'. Express matches routes in order, so otherwise
 // GET /search would be treated as GET /:id with id = "search" (and fail as an invalid ID).
@@ -23,7 +26,7 @@ router.get('/search', searchTrainRules, validate, controller.searchTrains);
 router
   .route('/:id')
   .get(trainIdRule, validate, controller.getTrain)
-  .put(updateTrainRules, validate, controller.updateTrain)
-  .delete(trainIdRule, validate, controller.deleteTrain);
+  .put(requireAdmin, updateTrainRules, validate, controller.updateTrain)
+  .delete(requireAdmin, trainIdRule, validate, controller.deleteTrain);
 
 module.exports = router;

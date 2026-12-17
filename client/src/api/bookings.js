@@ -8,3 +8,5 @@ export const cancelBooking = (pnr) => client.patch(`/bookings/pnr/${pnr}/cancel`
 
 export const getPassengerChart = ({ trainId, date }) =>
   client.get('/bookings', { params: { trainId, date } });
+
+export const getMyBookings = () => client.get('/bookings/mine');

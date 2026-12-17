@@ -1,13 +1,25 @@
 const request = require('supertest');
 const app = require('../src/app');
 const Booking = require('../src/models/Booking');
-const { trainData, createTestTrain, nextRunningDate, nextNonRunningDate } = require('./helpers');
+const {
+  trainData,
+  createTestTrain,
+  nextRunningDate,
+  nextNonRunningDate,
+  adminCookie,
+  createUser,
+} = require('./helpers');
 const { toJourneyDate } = require('../src/utils/dateUtils');
 
 describe('Train API', () => {
+  let admin; // Cookie header for a signed-in admin (train writes are admin-only)
+  beforeEach(async () => {
+    admin = await adminCookie();
+  });
+
   describe('POST /api/trains', () => {
     it('creates a train and returns 201', async () => {
-      const res = await request(app).post('/api/trains').send(trainData());
+      const res = await request(app).post('/api/trains').set('Cookie', admin).send(trainData());
 
       expect(res.status).toBe(201);
       expect(res.body.success).toBe(true);
@@ -17,14 +29,14 @@ describe('Train API', () => {
 
     it('returns 409 for a duplicate trainNumber', async () => {
       await createTestTrain();
-      const res = await request(app).post('/api/trains').send(trainData());
+      const res = await request(app).post('/api/trains').set('Cookie', admin).send(trainData());
 
       expect(res.status).toBe(409);
       expect(res.body.error.details[0].path).toBe('trainNumber');
     });
 
     it('returns 400 with field details when required fields are missing', async () => {
-      const res = await request(app).post('/api/trains').send({ trainNumber: '12345' });
+      const res = await request(app).post('/api/trains').set('Cookie', admin).send({ trainNumber: '12345' });
 
       expect(res.status).toBe(400);
       const fields = res.body.error.details.map((d) => d.path);
@@ -33,7 +45,7 @@ describe('Train API', () => {
 
     it('returns 400 when source and destination are the same (case-insensitive)', async () => {
       const res = await request(app)
-        .post('/api/trains')
+        .post('/api/trains').set('Cookie', admin)
         .send(trainData({ source: 'Delhi', destination: ' delhi' }));
 
       expect(res.status).toBe(400);
@@ -41,7 +53,7 @@ describe('Train API', () => {
 
     it('returns 400 for an invalid trainNumber, time or repeated class', async () => {
       const res = await request(app)
-        .post('/api/trains')
+        .post('/api/trains').set('Cookie', admin)
         .send(
           trainData({
             trainNumber: '123',
@@ -74,7 +86,7 @@ describe('Train API', () => {
   describe('PUT /api/trains/:id', () => {
     it('updates a train', async () => {
       const train = await createTestTrain();
-      const res = await request(app).put(`/api/trains/${train._id}`).send({ name: 'Renamed' });
+      const res = await request(app).put(`/api/trains/${train._id}`).set('Cookie', admin).send({ name: 'Renamed' });
 
       expect(res.status).toBe(200);
       expect(res.body.data.name).toBe('Renamed');
@@ -83,7 +95,7 @@ describe('Train API', () => {
     it('runs model validators on update (destination equal to existing source)', async () => {
       const train = await createTestTrain({ source: 'Delhi', destination: 'Mumbai' });
       // Only destination is sent, so only the model's pre-validate hook can catch this.
-      const res = await request(app).put(`/api/trains/${train._id}`).send({ destination: 'DELHI' });
+      const res = await request(app).put(`/api/trains/${train._id}`).set('Cookie', admin).send({ destination: 'DELHI' });
 
       expect(res.status).toBe(400);
     });
@@ -124,8 +136,8 @@ describe('Train API', () => {
     it('deletes a train, then returns 404 for the same id', async () => {
       const train = await createTestTrain();
 
-      const first = await request(app).delete(`/api/trains/${train._id}`);
-      const second = await request(app).delete(`/api/trains/${train._id}`);
+      const first = await request(app).delete(`/api/trains/${train._id}`).set('Cookie', admin);
+      const second = await request(app).delete(`/api/trains/${train._id}`).set('Cookie', admin);
 
       expect(first.status).toBe(200);
       expect(second.status).toBe(404);
@@ -135,6 +147,7 @@ describe('Train API', () => {
       const train = await createTestTrain();
       await Booking.create({
         pnr: '1234567890',
+        user: (await createUser())._id,
         train: train._id,
         journeyDate: toJourneyDate(nextRunningDate(train)),
         classType: 'SL',
@@ -143,7 +156,7 @@ describe('Train API', () => {
         contactPhone: '9876543210',
       });
 
-      const res = await request(app).delete(`/api/trains/${train._id}`);
+      const res = await request(app).delete(`/api/trains/${train._id}`).set('Cookie', admin);
 
       expect(res.status).toBe(409);
     });

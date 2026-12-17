@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import AdminNav from '../../components/AdminNav';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import ErrorMessage from '../../components/ErrorMessage';
 import Loader from '../../components/Loader';
@@ -120,7 +119,6 @@ export default function TrainList() {
           + Add train
         </Link>
       </div>
-      <AdminNav />
       {notice && (
         <div className="alert alert-success" role="status">
           {notice}

@@ -3,6 +3,9 @@ const { MongoMemoryServer } = require('mongodb-memory-server');
 const RedisMock = require('ioredis-mock');
 const { setRedisClient } = require('../src/config/redis');
 
+// A fixed secret just for tests (the real one lives in .env, which tests never load).
+process.env.JWT_SECRET = 'test-secret-that-is-at-least-32-characters-long';
+
 // Every test file gets its own throwaway in-memory MongoDB, never the real database.
 let mongoServer;
 // An in-memory fake Redis, so every test runs with caching ON (never a real Redis server).

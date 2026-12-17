@@ -1,4 +1,3 @@
-import AdminNav from '../../components/AdminNav';
 import ErrorMessage from '../../components/ErrorMessage';
 import Loader from '../../components/Loader';
 import useAsync from '../../hooks/useAsync';
@@ -68,7 +67,6 @@ export default function Dashboard() {
   return (
     <>
       <h1>Admin dashboard</h1>
-      <AdminNav />
       {content}
     </>
   );

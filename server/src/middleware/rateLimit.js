@@ -1,7 +1,8 @@
 const { getRedis } = require('../config/redis');
 
 // Fixed-window rate limiter backed by Redis: at most `limit` requests per IP per window.
-// Used on the AI endpoint so one client can't run up the model bill.
+// Used on the AI endpoint (so one client can't run up the model bill) and on login/register
+// (to slow down password guessing).
 // If Redis is unavailable it lets requests through (fails open) rather than block users.
 const rateLimit = ({ name, limit, windowSeconds }) => async (req, res, next) => {
   const redis = getRedis();

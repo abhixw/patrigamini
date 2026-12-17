@@ -1,8 +1,18 @@
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 
 const navLinkClass = ({ isActive }) => (isActive ? 'nav-link active' : 'nav-link');
 
+// The passenger (user) portal.
 export default function Layout() {
+  const { ready, user, logoutUser } = useAuth();
+  const navigate = useNavigate();
+
+  const handleLogout = async () => {
+    await logoutUser();
+    navigate('/', { replace: true });
+  };
+
   return (
     <div className="app">
       <header className="navbar">
@@ -18,10 +28,35 @@ export default function Layout() {
             <NavLink to="/pnr" className={navLinkClass}>
               PNR Status
             </NavLink>
-            <NavLink to="/admin" className={navLinkClass}>
-              Admin
-            </NavLink>
+            {user && (
+              <NavLink to="/my-bookings" className={navLinkClass}>
+                My bookings
+              </NavLink>
+            )}
           </nav>
+          {/* Nothing until the session check finishes, so "Log in" doesn't flash for signed-in users. */}
+          <div className="nav-account">
+            {ready && user && (
+              <>
+                <span className="nav-user" title={user.email}>
+                  Hi, {user.name.split(' ')[0]}
+                </span>
+                <button type="button" className="nav-link nav-button" onClick={handleLogout}>
+                  Log out
+                </button>
+              </>
+            )}
+            {ready && !user && (
+              <>
+                <NavLink to="/login" className={navLinkClass}>
+                  Log in
+                </NavLink>
+                <Link to="/register" className="btn btn-small nav-register">
+                  Register
+                </Link>
+              </>
+            )}
+          </div>
         </div>
       </header>
 
@@ -30,7 +65,10 @@ export default function Layout() {
       </main>
 
       <footer className="footer">
-        <div className="container">RailBook: a MERN train reservation demo</div>
+        <div className="container footer-inner">
+          <span>RailBook: a MERN train reservation demo</span>
+          <Link to="/admin">Admin portal</Link>
+        </div>
       </footer>
     </div>
   );

@@ -1,0 +1,55 @@
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+
+const linkClass = ({ isActive }) => (isActive ? 'admin-link active' : 'admin-link');
+
+// The admin portal: a separate shell (dark sidebar) so it's always clear which portal you're in.
+export default function AdminLayout() {
+  const { admin, logoutAdmin } = useAuth();
+  const navigate = useNavigate();
+
+  const handleLogout = async () => {
+    await logoutAdmin();
+    navigate('/admin/login', { replace: true });
+  };
+
+  return (
+    <div className="admin-shell">
+      <aside className="admin-sidebar">
+        <Link to="/admin" className="admin-brand">
+          <img src="/train.svg" alt="" width="26" height="26" />
+          <span>
+            RailBook <strong>Admin</strong>
+          </span>
+        </Link>
+
+        <nav aria-label="Admin" className="admin-menu">
+          <NavLink to="/admin" end className={linkClass}>
+            Dashboard
+          </NavLink>
+          <NavLink to="/admin/trains" className={linkClass}>
+            Trains
+          </NavLink>
+          <NavLink to="/admin/bookings" className={linkClass}>
+            Passenger chart
+          </NavLink>
+        </nav>
+
+        <div className="admin-account">
+          <div className="admin-account-name">{admin.name}</div>
+          <div className="admin-account-email">{admin.email}</div>
+          <button type="button" className="btn btn-small admin-logout" onClick={handleLogout}>
+            Log out
+          </button>
+          <Link to="/" className="admin-site-link">
+            View passenger site →
+          </Link>
+        </div>
+      </aside>
+
+      <main className="admin-main">
+        <Outlet />
+      </main>
+    </div>
+  );
+}
