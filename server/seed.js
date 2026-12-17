@@ -2,6 +2,8 @@ require('dotenv').config();
 const mongoose = require('mongoose');
 const connectDB = require('./src/config/db');
 const Train = require('./src/models/Train');
+const Booking = require('./src/models/Booking');
+const SeatInventory = require('./src/models/SeatInventory');
 
 const DAILY = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -141,10 +143,19 @@ const trains = [
 const seed = async () => {
   await connectDB();
 
-  const { deletedCount } = await Train.deleteMany({});
+  // Clear bookings and seat counters too: they reference trains that are about to be replaced.
+  const [bookings, inventories, oldTrains] = await Promise.all([
+    Booking.deleteMany({}),
+    SeatInventory.deleteMany({}),
+    Train.deleteMany({}),
+  ]);
   const inserted = await Train.insertMany(trains);
 
-  console.log(`Removed ${deletedCount} train(s), inserted ${inserted.length} train(s):`);
+  console.log(
+    `Removed ${oldTrains.deletedCount} train(s), ${bookings.deletedCount} booking(s), ` +
+      `${inventories.deletedCount} seat inventory record(s).`
+  );
+  console.log(`Inserted ${inserted.length} train(s):`);
   inserted.forEach((t) => console.log(`  ${t.trainNumber}  ${t.name} (${t.source} -> ${t.destination})`));
 };
 
