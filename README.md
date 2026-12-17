@@ -1,4 +1,4 @@
-# RailBook
+# Patrigamini
 
 A train reservation system built with the MERN stack (MongoDB, Express, React, Node.js).
 
@@ -162,10 +162,10 @@ All responses are `{ success: true, data }` or `{ success: false, error: { messa
 |--------|----------|--------|-------------|--------|
 | GET | `/api/health` | Public | Health check | |
 | POST | `/api/auth/register` | Public | Create a passenger account and log in | 400, 409 email in use, 429 |
-| POST | `/api/auth/login` | Public | Passenger login (sets `railbook_user` cookie) | 400, 401, 429 |
+| POST | `/api/auth/login` | Public | Passenger login (sets `patrigamini_user` cookie) | 400, 401, 429 |
 | POST | `/api/auth/logout` | Public | Clear the passenger session | |
 | GET | `/api/auth/me` | Public | Current passenger, or `null` | |
-| POST | `/api/admin/auth/login` | Public | Admin login (sets `railbook_admin` cookie) | 400, 401, 429 |
+| POST | `/api/admin/auth/login` | Public | Admin login (sets `patrigamini_admin` cookie) | 400, 401, 429 |
 | POST | `/api/admin/auth/logout` | Public | Clear the admin session | |
 | GET | `/api/admin/auth/me` | Public | Current admin, or `null` | |
 | GET | `/api/trains?source=&destination=` | Public | List trains (optional case-insensitive filters) | 400 |
@@ -215,7 +215,7 @@ if (inv.availableSeats >= n) {
 
 If two requests read "1 seat left" at the same moment, both pass the check and both save, so the train is overbooked.
 
-RailBook does the check and the update in **one atomic database operation**:
+Patrigamini does the check and the update in **one atomic database operation**:
 
 ```js
 const reserved = await SeatInventory.findOneAndUpdate(
@@ -250,7 +250,7 @@ The Jest suite also checks this (8 parallel requests on 3 seats → exactly 3 su
 
 ## Authentication and the two portals
 
-**Two portals, two sessions.** The passenger site (`/`) and the admin portal (`/admin`) have separate login pages, separate layouts and separate session cookies (`railbook_user`, `railbook_admin`). The same browser can be signed in to both at once, and logging out of one doesn't affect the other. The admin session lasts 8 hours and the passenger session 7 days.
+**Two portals, two sessions.** The passenger site (`/`) and the admin portal (`/admin`) have separate login pages, separate layouts and separate session cookies (`patrigamini_user`, `patrigamini_admin`). The same browser can be signed in to both at once, and logging out of one doesn't affect the other. The admin session lasts 8 hours and the passenger session 7 days.
 
 **How a request is checked** (`server/src/middleware/auth.js`):
 
@@ -319,8 +319,8 @@ npm install
 
 | Portal | URL | Email | Password |
 |--------|-----|-------|----------|
-| Passenger | http://localhost:5173/login | `demo@railbook.com` | `Demo@1234` |
-| Admin | http://localhost:5173/admin/login | `admin@railbook.com` | `Admin@1234` |
+| Passenger | http://localhost:5173/login | `demo@patrigamini.com` | `Demo@1234` |
+| Admin | http://localhost:5173/admin/login | `admin@patrigamini.com` | `Admin@1234` |
 
 `JWT_SECRET` is required: the server refuses to start without one of at least 32 characters, and in production it also rejects the example value.
 
@@ -354,7 +354,7 @@ npm run concurrency      # needs the API running; proves no overbooking (uses a 
 
 What the tests cover: registration (role can't be set by the client, duplicate email, weak password, hash never returned), login on each portal (generic 401, portals kept apart, rate limit), `/me`, logout, tampered and deleted-account tokens, 401/403 on protected routes, booking ownership (another user's PNR → 404, can't cancel it, admin can see it, owner taken from the session), My bookings; train CRUD and validation (400/404/409), validators running on update, weekday-aware search, seat decrement, overbooking (sequential and parallel), server-side fare, past and non-running dates, inactive trains, seat rollback when saving fails, PNR lookup, cancellation restoring seats, double cancellation (parallel), passenger chart order, admin stats, date utilities and PNR format; cache HIT/MISS, no stale seats after booking/cancel/train edit, app working with Redis missing or failing; AI search field validation, AI answer caching, missing API key (503), invalid model output (502) and the rate limit (429).
 
-**Postman:** import `docs/RailBook.postman_collection.json`. Requests save the created train id and PNR into collection variables, so run the collection in order (or `npx newman run docs/RailBook.postman_collection.json`). It has 44 requests and 53 assertions. Run `npm run seed` first: the Auth folder logs in the demo user and the admin, and Postman keeps both cookies for the rest of the run.
+**Postman:** import `docs/Patrigamini.postman_collection.json`. Requests save the created train id and PNR into collection variables, so run the collection in order (or `npx newman run docs/Patrigamini.postman_collection.json`). It has 44 requests and 53 assertions. Run `npm run seed` first: the Auth folder logs in the demo user and the admin, and Postman keeps both cookies for the rest of the run.
 
 **Manual end-to-end:** every flow below was checked in the browser, and every page was screenshotted at 390px (phone), 768px (tablet) and 1280px (desktop) with no horizontal scrolling:
 search → Book redirects to login → wrong password → login returns to the booking form → book (1–6 passengers, validation) → confirmation → PNR lookup → cancel → My bookings → register a new account (duplicate email rejected) → that account can't see the first user's PNR and is sent to the admin login at `/admin` → passenger account rejected by the admin login → admin login → dashboard → create/edit/delete train (duplicate number and source = destination rejected) → delete blocked by upcoming booking → passenger chart (shows who booked) → admin logout keeps the passenger signed in → `?next=//evil.example.com` is ignored → unknown URL shows 404 page.

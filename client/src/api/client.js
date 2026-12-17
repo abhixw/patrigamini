@@ -29,7 +29,7 @@ client.interceptors.response.use(
     // 401 = the session is missing or has expired. Tell the auth state to re-check, so the
     // route guards send the visitor to the right login page.
     if (error.response?.status === 401) {
-      window.dispatchEvent(new Event('railbook:unauthorized'));
+      window.dispatchEvent(new Event('patrigamini:unauthorized'));
     }
 
     const err = new Error(message);

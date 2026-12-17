@@ -9,7 +9,7 @@ const rateLimit = ({ name, limit, windowSeconds }) => async (req, res, next) => 
   if (!redis) return next();
 
   const window = Math.floor(Date.now() / 1000 / windowSeconds);
-  const key = `railbook:ratelimit:${name}:${req.ip}:${window}`;
+  const key = `patrigamini:ratelimit:${name}:${req.ip}:${window}`;
 
   try {
     const count = await redis.incr(key);

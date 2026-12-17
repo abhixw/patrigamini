@@ -27,8 +27,8 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     refresh();
     // Fired by the API client on any 401 (e.g. the session expired while the page was open).
-    window.addEventListener('railbook:unauthorized', refresh);
-    return () => window.removeEventListener('railbook:unauthorized', refresh);
+    window.addEventListener('patrigamini:unauthorized', refresh);
+    return () => window.removeEventListener('patrigamini:unauthorized', refresh);
   }, [refresh]);
 
   const value = useMemo(

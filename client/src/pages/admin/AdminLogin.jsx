@@ -24,17 +24,17 @@ export default function AdminLogin() {
         <div className="admin-login-brand">
           <img src="/train.svg" alt="" width="32" height="32" />
           <span>
-            RailBook <strong>Admin</strong>
+            Patrigamini <strong>Admin</strong>
           </span>
         </div>
         <h1>Staff sign in</h1>
         <p className="subtitle">For railway staff only. Passengers can log in on the main site.</p>
         <AuthForm submitLabel="Sign in to admin portal" onSubmit={handleLogin} idPrefix="admin-login" />
         {import.meta.env.DEV && (
-          <p className="hint auth-demo">Demo admin: admin@railbook.com / Admin@1234</p>
+          <p className="hint auth-demo">Demo admin: admin@patrigamini.com / Admin@1234</p>
         )}
         <p className="auth-switch">
-          <Link to="/">← Back to RailBook</Link>
+          <Link to="/">← Back to Patrigamini</Link>
         </p>
       </section>
     </div>

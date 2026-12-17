@@ -33,7 +33,7 @@ export default function Layout() {
             <span className="brand-mark">
               <img src="/train.svg" alt="" width="22" height="22" />
             </span>
-            RailBook
+            Patrigamini
           </Link>
 
           <button
@@ -98,7 +98,7 @@ export default function Layout() {
       <footer className="footer">
         <div className="container footer-inner">
           <div>
-            <div className="footer-brand">RailBook</div>
+            <div className="footer-brand">Patrigamini</div>
             <div className="footer-note">A MERN train reservation demo</div>
           </div>
           <nav className="footer-links" aria-label="Footer">

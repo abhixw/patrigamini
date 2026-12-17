@@ -147,15 +147,15 @@ const trains = [
 // Override the defaults with environment variables for any shared deployment.
 const accounts = [
   {
-    name: 'RailBook Admin',
-    email: process.env.SEED_ADMIN_EMAIL || 'admin@railbook.com',
+    name: 'Patrigamini Admin',
+    email: process.env.SEED_ADMIN_EMAIL || 'admin@patrigamini.com',
     password: process.env.SEED_ADMIN_PASSWORD || 'Admin@1234',
     passwordFromEnv: Boolean(process.env.SEED_ADMIN_PASSWORD),
     role: 'admin',
   },
   {
     name: 'Demo User',
-    email: process.env.SEED_USER_EMAIL || 'demo@railbook.com',
+    email: process.env.SEED_USER_EMAIL || 'demo@patrigamini.com',
     password: process.env.SEED_USER_PASSWORD || 'Demo@1234',
     passwordFromEnv: Boolean(process.env.SEED_USER_PASSWORD),
     role: 'user',

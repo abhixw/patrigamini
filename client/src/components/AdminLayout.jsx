@@ -19,7 +19,7 @@ export default function AdminLayout() {
         <Link to="/admin" className="admin-brand">
           <img src="/train.svg" alt="" width="26" height="26" />
           <span>
-            RailBook <strong>Admin</strong>
+            Patrigamini <strong>Admin</strong>
           </span>
         </Link>
 

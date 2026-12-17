@@ -55,7 +55,7 @@ const run = async () => {
   // (the hash is not a real bcrypt hash) and is deleted at the end.
   const loadUser = await User.create({
     name: 'Concurrency Test',
-    email: `load-test-${Date.now()}@railbook.local`,
+    email: `load-test-${Date.now()}@patrigamini.local`,
     passwordHash: 'not-a-login-account',
   });
   const cookie = `${PORTALS.user.cookie}=${signToken(loadUser, 'user')}`;

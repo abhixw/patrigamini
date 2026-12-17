@@ -3,8 +3,8 @@ const jwt = require('jsonwebtoken');
 // Two portals with separate cookies, so a user session and an admin session never
 // overwrite each other, and an admin session expires much sooner.
 const PORTALS = {
-  user: { cookie: 'railbook_user', role: 'user', maxAgeMs: 7 * 24 * 60 * 60 * 1000 },
-  admin: { cookie: 'railbook_admin', role: 'admin', maxAgeMs: 8 * 60 * 60 * 1000 },
+  user: { cookie: 'patrigamini_user', role: 'user', maxAgeMs: 7 * 24 * 60 * 60 * 1000 },
+  admin: { cookie: 'patrigamini_admin', role: 'admin', maxAgeMs: 8 * 60 * 60 * 1000 },
 };
 
 const getSecret = () => {

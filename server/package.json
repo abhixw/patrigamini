@@ -1,7 +1,7 @@
 {
   "name": "server",
   "version": "1.0.0",
-  "description": "Express backend for RailBook",
+  "description": "Express backend for Patrigamini",
   "main": "src/server.js",
   "scripts": {
     "dev": "nodemon src/server.js",

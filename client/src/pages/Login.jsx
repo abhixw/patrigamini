@@ -22,10 +22,10 @@ export default function Login() {
       <p className="subtitle">Log in to book tickets and manage your bookings.</p>
       <AuthForm submitLabel="Log in" onSubmit={handleLogin} idPrefix="login" />
       <p className="auth-switch">
-        New to RailBook? <Link to={`/register?next=${encodeURIComponent(next)}`}>Create an account</Link>
+        New to Patrigamini? <Link to={`/register?next=${encodeURIComponent(next)}`}>Create an account</Link>
       </p>
       {import.meta.env.DEV && (
-        <p className="hint auth-demo">Demo account: demo@railbook.com / Demo@1234</p>
+        <p className="hint auth-demo">Demo account: demo@patrigamini.com / Demo@1234</p>
       )}
     </section>
   );

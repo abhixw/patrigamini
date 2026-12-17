@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "RailBook",
-    "description": "RailBook API. Run \"npm run seed\" first. Requests that create a train or booking save its id/PNR into collection variables used by the requests after them. Set journeyDate to a future date (within 120 days).\n\nRun `npm run seed` first (creates the demo user and admin). Run the folders in order: the Auth folder logs in both accounts and the cookies carry through the rest of the run.",
+    "name": "Patrigamini",
+    "description": "Patrigamini API. Run \"npm run seed\" first. Requests that create a train or booking save its id/PNR into collection variables used by the requests after them. Set journeyDate to a future date (within 120 days).\n\nRun `npm run seed` first (creates the demo user and admin). Run the folders in order: the Auth folder logs in both accounts and the cookies carry through the rest of the run.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -23,7 +23,7 @@
     },
     {
       "key": "userEmail",
-      "value": "demo@railbook.com"
+      "value": "demo@patrigamini.com"
     },
     {
       "key": "userPassword",
@@ -31,7 +31,7 @@
     },
     {
       "key": "adminEmail",
-      "value": "admin@railbook.com"
+      "value": "admin@patrigamini.com"
     },
     {
       "key": "adminPassword",
@@ -74,7 +74,7 @@
     },
     {
       "name": "Auth",
-      "description": "Run in order. Postman (and newman) keep the session cookies from the login responses, so the later folders run as the demo user (railbook_user cookie) and the admin (railbook_admin cookie) at the same time. Accounts come from `npm run seed`.",
+      "description": "Run in order. Postman (and newman) keep the session cookies from the login responses, so the later folders run as the demo user (patrigamini_user cookie) and the admin (patrigamini_admin cookie) at the same time. Accounts come from `npm run seed`.",
       "item": [
         {
           "name": "Me while signed out (null)",
@@ -310,7 +310,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Sets httpOnly user cookie', () => { const c = pm.response.headers.find((h) => h.key.toLowerCase() === 'set-cookie' && h.value.startsWith('railbook_user=')); pm.expect(c).to.exist; pm.expect(c.value).to.include('HttpOnly'); });",
+                  "pm.test('Sets httpOnly user cookie', () => { const c = pm.response.headers.find((h) => h.key.toLowerCase() === 'set-cookie' && h.value.startsWith('patrigamini_user=')); pm.expect(c).to.exist; pm.expect(c.value).to.include('HttpOnly'); });",
                   "pm.test('No password hash in response', () => pm.expect(pm.response.json().data).to.not.have.property('passwordHash'));"
                 ]
               }

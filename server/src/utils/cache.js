@@ -1,7 +1,7 @@
 const Redis = require('ioredis');
 const { getRedis } = require('../config/redis');
 
-const PREFIX = 'railbook:';
+const PREFIX = 'patrigamini:';
 const VERSION_KEY = `${PREFIX}data-version`;
 
 // Runs a Redis command, but never lets a cache problem break a request:
