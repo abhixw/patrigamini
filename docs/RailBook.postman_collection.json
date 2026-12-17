@@ -1,0 +1,1012 @@
+{
+  "info": {
+    "name": "RailBook",
+    "description": "RailBook API. Run \"npm run seed\" first. Requests that create a train or booking save its id/PNR into collection variables used by the requests after them. Set journeyDate to a future date (within 120 days).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5050/api"
+    },
+    {
+      "key": "journeyDate",
+      "value": "2027-01-15"
+    },
+    {
+      "key": "trainId",
+      "value": ""
+    },
+    {
+      "key": "pnr",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Health check",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "Trains",
+      "item": [
+        {
+          "name": "Create train (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('trainId', pm.response.json().data._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/trains",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trains"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trainNumber\": \"22222\",\n  \"name\": \"Postman Test Express\",\n  \"source\": \"Delhi\",\n  \"destination\": \"Jaipur\",\n  \"departureTime\": \"06:10\",\n  \"arrivalTime\": \"10:45\",\n  \"runningDays\": [\n    \"Mon\",\n    \"Tue\",\n    \"Wed\",\n    \"Thu\",\n    \"Fri\",\n    \"Sat\",\n    \"Sun\"\n  ],\n  \"classes\": [\n    {\n      \"type\": \"SL\",\n      \"totalSeats\": 72,\n      \"fare\": 250\n    },\n    {\n      \"type\": \"3A\",\n      \"totalSeats\": 64,\n      \"fare\": 650\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Create duplicate trainNumber (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/trains",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trains"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trainNumber\": \"22222\",\n  \"name\": \"Postman Test Express\",\n  \"source\": \"Delhi\",\n  \"destination\": \"Jaipur\",\n  \"departureTime\": \"06:10\",\n  \"arrivalTime\": \"10:45\",\n  \"runningDays\": [\n    \"Mon\",\n    \"Tue\",\n    \"Wed\",\n    \"Thu\",\n    \"Fri\",\n    \"Sat\",\n    \"Sun\"\n  ],\n  \"classes\": [\n    {\n      \"type\": \"SL\",\n      \"totalSeats\": 72,\n      \"fare\": 250\n    },\n    {\n      \"type\": \"3A\",\n      \"totalSeats\": 64,\n      \"fare\": 650\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Create with missing fields (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/trains",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trains"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trainNumber\": \"22223\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Create with source = destination (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/trains",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trains"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trainNumber\": \"22224\",\n  \"name\": \"Postman Test Express\",\n  \"source\": \"Delhi\",\n  \"destination\": \"delhi\",\n  \"departureTime\": \"06:10\",\n  \"arrivalTime\": \"10:45\",\n  \"runningDays\": [\n    \"Mon\",\n    \"Tue\",\n    \"Wed\",\n    \"Thu\",\n    \"Fri\",\n    \"Sat\",\n    \"Sun\"\n  ],\n  \"classes\": [\n    {\n      \"type\": \"SL\",\n      \"totalSeats\": 72,\n      \"fare\": 250\n    },\n    {\n      \"type\": \"3A\",\n      \"totalSeats\": 64,\n      \"fare\": 650\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Create with 3-digit trainNumber (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/trains",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trains"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trainNumber\": \"123\",\n  \"name\": \"Postman Test Express\",\n  \"source\": \"Delhi\",\n  \"destination\": \"Jaipur\",\n  \"departureTime\": \"06:10\",\n  \"arrivalTime\": \"10:45\",\n  \"runningDays\": [\n    \"Mon\",\n    \"Tue\",\n    \"Wed\",\n    \"Thu\",\n    \"Fri\",\n    \"Sat\",\n    \"Sun\"\n  ],\n  \"classes\": [\n    {\n      \"type\": \"SL\",\n      \"totalSeats\": 72,\n      \"fare\": 250\n    },\n    {\n      \"type\": \"3A\",\n      \"totalSeats\": 64,\n      \"fare\": 650\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "List trains",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/trains",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trains"
+              ]
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "List trains filtered by source",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/trains?source=delhi",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trains"
+              ],
+              "query": [
+                {
+                  "key": "source",
+                  "value": "delhi"
+                }
+              ]
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Get train by id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/trains/{{trainId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trains",
+                "{{trainId}}"
+              ]
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Get train with invalid id (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/trains/abc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trains",
+                "abc"
+              ]
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Get non-existent train (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/trains/64b7f0c2a1b2c3d4e5f60718",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trains",
+                "64b7f0c2a1b2c3d4e5f60718"
+              ]
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Update train",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/trains/{{trainId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trains",
+                "{{trainId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Test Express (renamed)\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Update with negative fare (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/trains/{{trainId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trains",
+                "{{trainId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"classes\": [\n    {\n      \"type\": \"SL\",\n      \"totalSeats\": 72,\n      \"fare\": -5\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Search trains",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/trains/search?from=Delhi&to=Jaipur&date={{journeyDate}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trains",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "Delhi"
+                },
+                {
+                  "key": "to",
+                  "value": "Jaipur"
+                },
+                {
+                  "key": "date",
+                  "value": "{{journeyDate}}"
+                }
+              ]
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Search with past date (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/trains/search?from=Delhi&to=Jaipur&date=2020-01-01",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trains",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "Delhi"
+                },
+                {
+                  "key": "to",
+                  "value": "Jaipur"
+                },
+                {
+                  "key": "date",
+                  "value": "2020-01-01"
+                }
+              ]
+            },
+            "description": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "Bookings",
+      "item": [
+        {
+          "name": "Create booking (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('pnr', pm.response.json().data.pnr);",
+                  "pm.test('Fare computed on the server', () => pm.expect(pm.response.json().data.totalFare).to.eql(500));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/bookings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trainId\": \"{{trainId}}\",\n  \"journeyDate\": \"{{journeyDate}}\",\n  \"classType\": \"SL\",\n  \"contactPhone\": \"9876543210\",\n  \"passengers\": [\n    {\n      \"name\": \"Asha Verma\",\n      \"age\": 34,\n      \"gender\": \"Female\"\n    },\n    {\n      \"name\": \"Ravi Verma\",\n      \"age\": 36,\n      \"gender\": \"Male\"\n    }\n  ],\n  \"totalFare\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "totalFare in the body is ignored: the server computes 2 x 250 = 500."
+          }
+        },
+        {
+          "name": "Create booking with 7 passengers (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/bookings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trainId\": \"{{trainId}}\",\n  \"journeyDate\": \"{{journeyDate}}\",\n  \"classType\": \"SL\",\n  \"contactPhone\": \"9876543210\",\n  \"passengers\": [\n    {\n      \"name\": \"Passenger 1\",\n      \"age\": 30,\n      \"gender\": \"Male\"\n    },\n    {\n      \"name\": \"Passenger 2\",\n      \"age\": 30,\n      \"gender\": \"Male\"\n    },\n    {\n      \"name\": \"Passenger 3\",\n      \"age\": 30,\n      \"gender\": \"Male\"\n    },\n    {\n      \"name\": \"Passenger 4\",\n      \"age\": 30,\n      \"gender\": \"Male\"\n    },\n    {\n      \"name\": \"Passenger 5\",\n      \"age\": 30,\n      \"gender\": \"Male\"\n    },\n    {\n      \"name\": \"Passenger 6\",\n      \"age\": 30,\n      \"gender\": \"Male\"\n    },\n    {\n      \"name\": \"Passenger 7\",\n      \"age\": 30,\n      \"gender\": \"Male\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Create booking for class not on train (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/bookings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trainId\": \"{{trainId}}\",\n  \"journeyDate\": \"{{journeyDate}}\",\n  \"classType\": \"2A\",\n  \"contactPhone\": \"9876543210\",\n  \"passengers\": [\n    {\n      \"name\": \"Asha Verma\",\n      \"age\": 34,\n      \"gender\": \"Female\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Get booking by PNR",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookings/pnr/{{pnr}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "pnr",
+                "{{pnr}}"
+              ]
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Get booking with invalid PNR (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookings/pnr/abc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "pnr",
+                "abc"
+              ]
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Get unknown PNR (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookings/pnr/1234567890",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "pnr",
+                "1234567890"
+              ]
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Passenger chart",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookings?trainId={{trainId}}&date={{journeyDate}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings"
+              ],
+              "query": [
+                {
+                  "key": "trainId",
+                  "value": "{{trainId}}"
+                },
+                {
+                  "key": "date",
+                  "value": "{{journeyDate}}"
+                }
+              ]
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Delete train with upcoming booking (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/trains/{{trainId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trains",
+                "{{trainId}}"
+              ]
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Cancel booking",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookings/pnr/{{pnr}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "pnr",
+                "{{pnr}}",
+                "cancel"
+              ]
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Cancel again (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookings/pnr/{{pnr}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "pnr",
+                "{{pnr}}",
+                "cancel"
+              ]
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Delete train (now allowed)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/trains/{{trainId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trains",
+                "{{trainId}}"
+              ]
+            },
+            "description": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin",
+      "item": [
+        {
+          "name": "Stats",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/stats",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "stats"
+              ]
+            },
+            "description": null
+          }
+        }
+      ]
+    }
+  ]
+}
