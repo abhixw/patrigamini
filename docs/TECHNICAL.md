@@ -319,7 +319,7 @@ Objectives are compared lexicographically:
 - **Fastest**: door-to-door time, then trains, then fare.
 - **Fewest changes**: trains, then time, then fare.
 
-A journey that returns to a station it already passed is never offered. Getting off a train before a sold-out stretch and boarding *the same train* again further on is allowed, because that is a real way to travel.
+A journey that gets on or off at the same station twice is never offered. (A train may still ride through a station the passenger left earlier; such a journey is never the best one, but it can appear among the alternatives.) Getting off a train before a sold-out stretch and boarding *the same train* again further on is allowed, because that is a real way to travel.
 
 **How it is verified.** `tests/journeys.engine.test.js` (178 tests):
 
@@ -374,7 +374,7 @@ Both rows use the same network and the same queries, and both found the same num
 
 ## AI search
 
-`POST /api/ai/search` sends the user's sentence to an LLM on **Groq** (`openai/gpt-oss-120b`, in `services/llm.js`) and asks for **strict structured output** that must match a JSON schema (`from`, `to`, `date`, `passengers`, `classType`, and the optional preferences `objective`, `maxBudget`, `maxChanges`, `maxWaitHours`), with `temperature: 0` for repeatable answers. The system prompt gives the model today's date in India and the list of stations and cities actually served, so it can resolve "this Saturday" and map "Bombay" to Mumbai or "Calcutta" to Kolkata.
+`POST /api/ai/search` sends the user's sentence to an LLM on **Groq** (`openai/gpt-oss-120b`, in `services/llm.js`) and asks for **strict structured output** that must match a JSON schema (`from`, `to`, `date`, `passengers`, `classType`, and the optional preferences `objective`, `maxBudget`, `maxChanges`, `maxWaitHours`), with `temperature: 0` for repeatable answers. The system prompt gives the model today's date in India, a calendar of the next 14 days (models are unreliable at working out weekdays) and the list of stations and cities actually served, so it can resolve "this Saturday" and map "Bombay" to Mumbai or "Calcutta" to Kolkata.
 
 - **The model's answer is never trusted as-is.** `aiSearchService.sanitize` checks every field against the same rules as the search form: unknown stations, past or out-of-window dates, more than 6 passengers and unknown classes are dropped and reported in `missing`. The client then runs the normal search, so all seat data comes from MongoDB, never from the model. An invalid preference is simply ignored. The model only fills in settings: routes are always calculated by the journey engine.
 - **Untrusted input.** The query is wrapped in `<request>` tags, and the prompt tells the model to only extract fields and ignore instructions inside it. It is limited to 200 characters.
@@ -450,7 +450,7 @@ To try it: search **Delhi → Mumbai** for a Saturday (the daily Rajdhani and th
 
 ```bash
 cd server
-npm test                 # 318 tests: in-memory MongoDB, fake Redis, mocked AI model (no real services, no API cost)
+npm test                 # 319 tests: in-memory MongoDB, fake Redis, mocked AI model (no real services, no API cost)
 npm run concurrency      # needs the API running; proves no overbooking (uses a temporary signed-in user)
 npm run concurrency:journeys  # needs the API running and a replica set; journeys are all or nothing, with timings
 npm run bench            # needs the API running; p50/p95/p99 latency per operation + throughput

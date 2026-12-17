@@ -1,35 +1,120 @@
-# Patrigamini
+# 🚆 Patrigamini
 
-A train reservation platform built with the MERN stack. It finds a way to travel even when there is no direct train, and books the whole journey in one step. Admins manage trains and bookings in a separate portal.
+**No direct train? Patrigamini finds the best way to get there, and books the whole trip in one step.**
 
-## Problem statement
+![MongoDB](https://img.shields.io/badge/MongoDB-47A248?logo=mongodb&logoColor=white)
+![Express](https://img.shields.io/badge/Express-000000?logo=express&logoColor=white)
+![React](https://img.shields.io/badge/React_19-20232A?logo=react&logoColor=61DAFB)
+![Node.js](https://img.shields.io/badge/Node.js-5FA04E?logo=nodedotjs&logoColor=white)
+![Redis](https://img.shields.io/badge/Redis-FF4438?logo=redis&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-319_passing-brightgreen)
 
-**1. There is often no direct train.** Many towns, and even cities, have a direct train to a big city only on a few days a week, or none at all. On other days people have to travel through a better-connected city nearby, and work out by themselves which trains connect, how long the wait is and what it all costs. Patrigamini finds these connecting journeys, compares them, and books all the trains in one step.
+Patrigamini is a low-latency train reservation platform built with the MERN stack. It has a route planner based on Dijkstra's algorithm, AI search in plain English, and bookings that never sell the same seat twice.
 
-For example, in the sample data the direct train from Udaipur to Bengaluru runs only on Wednesday and Saturday, but Ahmedabad is close and has a train to Bengaluru every day:
+## The problem
 
-| Route from Udaipur | Days | Time | Fare (3A) |
+Imagine you live in **Udaipur** and need to reach **Bengaluru**. The direct train runs only two days a week. What do you do on the other five?
+
+You could go to Ahmedabad first, because it is close and has a train to Bengaluru every day. But now the planning is your job:
+
+- Which two trains connect, and is there enough time to change?
+- Is it cheaper than the direct train? Is it faster?
+- What if you book the first train, and the second one is already full?
+
+Many people in smaller towns and cities know this problem. The route exists, but finding it and booking it safely is hard.
+
+## The solution
+
+Search **Udaipur → Bengaluru**, and Patrigamini does that work for you:
+
+```mermaid
+flowchart LR
+    U((Udaipur)) -- "direct: Wed and Sat only<br/>37h 40m, ₹3,600" --> B((Bengaluru))
+    U -- "every day<br/>5h 30m" --> A((Ahmedabad))
+    A -- "every day" --> B
+```
+
+| Route | Days | Total time | Fare (3A) |
 |---|---|---|---|
-| Direct | Wed, Sat | 37h 40m | ₹3,600 |
-| Change at Ahmedabad | Every day | 32h 30m to 37h | ₹2,300 to ₹2,500 |
+| Direct train | Wed, Sat | 37h 40m | ₹3,600 |
+| **Change at Ahmedabad** | **Every day** | **32h 30m to 37h** | **₹2,300 to ₹2,500** |
 
-**2. Many people book the same seats at once.** Two passengers can never get the same last seat, a journey of several trains is booked completely or not at all, and a cancelled ticket returns its seats exactly once.
+The route with a change runs every day, and it is cheaper and faster too. Both trains are booked in one step. If either one is full, nothing is booked, so nobody is stranded halfway.
 
-![Search results](docs/screenshots/02-search-results.png)
+<sub>This example uses the app's simulated sample data, not a real railway timetable.</sub>
 
-## Features
+## What makes it special
 
-**Passengers**
-- Search trains by station and date, with live seats and fares (SL, 3A, 2A)
-- Journey planner: direct trains, or routes through other cities with up to 3 changes, ranked by price, time or number of changes
-- Book 1–6 passengers, on one train or a whole connecting journey
-- PNR status, My bookings and cancellation
-- AI search in plain English ("Bombay to Delhi this Saturday for 2 people, 3AC")
+### 🧭 1. Smart route planner (Dijkstra's algorithm)
 
-**Admins** (`/admin`)
-- Dashboard with bookings, cancellations and revenue
-- Create, edit and delete trains, including every stop on the route
-- Passenger chart for any train and date
+Dijkstra's algorithm usually finds the shortest distance on a map. Here, the "distance" is what a passenger really cares about:
+
+| Choice | What it minimises |
+|---|---|
+| **Cheapest** | Total fare |
+| **Fastest** | Total time, including the wait between trains |
+| **Fewest changes** | Number of trains |
+| **Recommended** | A balance: fare 40%, time 35%, changes 15%, waiting 10% |
+
+- **It follows real travel rules.** It checks running days, overnight trains, time to change, free seats on every part of the trip, and your budget.
+- **It is fast.** A\* estimates skip routes that can't win. On a generated network of 2,000 trains, a typical search dropped from **452 ms to 55 ms**, about 8 times faster.
+- **It gives alternatives.** Yen's algorithm finds the next-best routes, not just one answer.
+- **Its answers are verified.** On 150 random networks, tests compare it with a brute-force check of every possible route, and the results match.
+
+### ⚡ 2. Low latency
+
+I measured first, then removed what was slow:
+
+| Action | Before | After | How |
+|---|---:|---:|---|
+| Book a ticket | 31.6 ms | **14.0 ms** | One disk write to wait for instead of three |
+| Load the booking page | 0.60 ms | **0.15 ms** | One request instead of two, started before you click |
+| Search among 50,000 trains | 32.9 ms | **0.55 ms** | A database index that matches the query |
+
+Redis keeps repeated searches in memory and is refreshed after every booking, so old seat counts are never shown. The results page shows how long each search took.
+
+<sub>Median server times on one laptop with a local database. Over the internet, network time is added. Run `npm run bench` to repeat the test.</sub>
+
+### 🤖 3. AI search
+
+Type a sentence instead of filling in a form:
+
+> *"Cheapest way from Udaipur to Bangalore this Wednesday for 2 people in 3AC"*
+
+The AI (an open model on Groq) turns it into stations, date, class, passengers and preferences, and knows that Bangalore means Bengaluru. **The AI only fills in the search.** Every value is checked by the server, and routes, fares and seats always come from the algorithm and the database, so the AI can't invent a train.
+
+### 🔒 4. Safe booking
+
+- **The last seat is sold once.** Checking and taking a seat is a single database step. In a test, 10 people tried to book 2 seats at the same moment, and exactly 2 succeeded.
+- **All trains or none.** A trip with changes is one MongoDB transaction. In a test, 30 trips competed for 5 seats: 5 were booked, and the other 25 held no seats.
+- **No double cancellation.** Cancelling the same trip several times at once returns its seats only once.
+
+### 👥 5. Two complete portals
+
+| Passengers | Admins |
+|---|---|
+| Register, log in and search | Separate login and dark dashboard |
+| Book 1 to 6 people, with live seats and fares | Bookings, revenue and top trains |
+| PNR status, My bookings and cancellation | Add and edit trains, stop by stop |
+| Works on phone, tablet and desktop | Passenger chart for any train and date |
+
+Passwords are hashed with bcrypt, sessions use secure httpOnly cookies, and passengers can only see their own bookings.
+
+## Screenshots
+
+| Search in plain English | Route planner: Udaipur to Bengaluru |
+|---|---|
+| ![Home page with AI search](docs/screenshots/01-home-ai-search.png) | ![Journey planner](docs/screenshots/02-journey-planner.png) |
+| **Live seats and fares** | **Book both trains in one step** |
+| ![Live seats](docs/screenshots/03-live-seats.png) | ![Book a journey](docs/screenshots/04-book-journey.png) |
+| **Journey confirmed, with a PNR for each train** | **My bookings** |
+| ![Journey confirmed](docs/screenshots/05-journey-confirmed.png) | ![My bookings](docs/screenshots/06-my-bookings.png) |
+| **Admin dashboard** | **Admin: edit a route stop by stop** |
+| ![Admin dashboard](docs/screenshots/07-admin-dashboard.png) | ![Stops editor](docs/screenshots/08-admin-stops-editor.png) |
+
+| Phone: home | Phone: planner | Phone: booked journey |
+|---|---|---|
+| ![Home on a phone](docs/screenshots/10-phone-home.png) | ![Planner on a phone](docs/screenshots/11-phone-planner.png) | ![Journey on a phone](docs/screenshots/12-phone-journey.png) |
 
 ## Technologies
 
@@ -38,7 +123,7 @@ For example, in the sample data the direct train from Udaipur to Bengaluru runs 
 | Frontend | React 19, React Router, Vite, CSS |
 | Backend | Node.js, Express, express-validator, JWT, bcrypt |
 | Database | MongoDB, Mongoose |
-| Optional | Redis (cache), Groq API (AI search) |
+| Speed and AI (optional) | Redis, Groq API |
 | Testing | Jest, Supertest, Postman |
 
 ## Architecture
@@ -47,14 +132,16 @@ For example, in the sample data the direct train from Udaipur to Bengaluru runs 
 flowchart LR
     React["React client"] -- "/api" --> Routes
     subgraph Express["Express API"]
-        Routes --> Auth["Auth + validation"] --> Controllers --> Services --> Models
+        Routes --> Auth["Auth + validation"] --> Controllers --> Services
+        Services --> Engine["Route engine<br/>(Dijkstra, A*, Yen)"]
+        Services --> Models
     end
     Models --> MongoDB[(MongoDB)]
-    Services -.-> Redis[(Redis)]
-    Services -.-> Groq["Groq API"]
+    Services -.-> Redis[(Redis cache)]
+    Services -.-> Groq["Groq AI"]
 ```
 
-Business rules live in `services`, and one error handler gives every error the same JSON format. The API reference, data models and design decisions are in the [technical notes](docs/TECHNICAL.md).
+Each layer has one job. The route engine is plain JavaScript with no database code, so it can be tested on its own. One error handler gives every error the same format. For the API reference, data models and design decisions, see the [technical notes](docs/TECHNICAL.md).
 
 ## Setup
 
@@ -91,20 +178,12 @@ Try **Delhi → Mumbai**, or **Udaipur → Bengaluru** (and back) for journeys w
 
 ```bash
 cd server
-npm test                        # 318 tests, no database needed
+npm test                        # 319 tests, no database needed
 npm run concurrency             # 10 bookings at once for 2 seats (API must be running)
 npm run concurrency:journeys    # 30 journeys at once for 5 seats (API must be running)
 ```
 
 `docs/Patrigamini.postman_collection.json` has 64 requests with 86 checks on the API responses.
-
-## Screenshots
-
-| | |
-|---|---|
-| ![Journey planner](docs/screenshots/21-journey-planner.png) | ![Booked journey](docs/screenshots/22-journey-booked.png) |
-| ![Booking form](docs/screenshots/03-booking-form.png) | ![My bookings](docs/screenshots/18-my-bookings.png) |
-| ![Admin dashboard](docs/screenshots/07-admin-dashboard.png) | ![Stops editor](docs/screenshots/23-admin-stops-editor.png) |
 
 ## AI development experience
 
@@ -115,7 +194,7 @@ I used **Code0** for the server setup, the error handling and its tests, and tri
 | 1 | Express and MongoDB setup | Generated `package.json`, `db.js`, `app.js` and `server.js` | Found that dotenv was never loaded, a stray export, and a `process.exit` in `db.js`; fixed them by hand | `/api/health` returns 200 |
 | 2 | Central error handling | Wrote the central error handling; its second try was correct, after I rejected a diff that would have crashed the server | Stopped it leaking internal messages on 500 errors, added malformed-JSON handling, checked 404, 400 and 200 with curl | One error format across the API |
 | 3 | Building all remaining features in one request | It did not: it ran for about 2h45m without changing a file | Checked the files and git log, then stopped it | Learned to give it small, specific tasks |
-| 4 | Tests for error handling | Wrote `errorHandler.test.js`: an unknown URL returns 404 and malformed JSON returns 400 | It had also removed almost every route from `app.js`, while [its summary](docs/screenshots/24-code0-error-tests.png) reported only its own 2 passing tests. The full test suite showed 115 failures, so the tests were kept and `app.js` was restored | All 318 tests pass |
+| 4 | Tests for error handling | Wrote `errorHandler.test.js`: an unknown URL returns 404 and malformed JSON returns 400 | It had also removed almost every route from `app.js`, while [its summary](docs/screenshots/code0-error-tests.png) reported only its own 2 passing tests. The full test suite showed 115 failures, so the tests were kept and `app.js` was restored | All 318 tests pass |
 
 **Other AI tool:** I used Claude Code to build and test the remaining features: booking, login, admin portal, caching, AI search and the journey planner.
 
