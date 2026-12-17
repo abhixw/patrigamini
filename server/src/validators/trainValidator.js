@@ -1,5 +1,6 @@
 const { body, param, query } = require('express-validator');
 const Train = require('../models/Train');
+const { journeyDateRule } = require('./commonRules');
 
 const { WEEKDAYS, CLASS_TYPES } = Train;
 const TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -81,4 +82,22 @@ const listTrainRules = [
   query('destination').optional().isString().trim().isLength({ max: 50 }),
 ];
 
-module.exports = { trainIdRule, createTrainRules, updateTrainRules, listTrainRules };
+const searchTrainRules = [
+  query('from')
+    .exists({ values: 'falsy' }).withMessage('From station is required')
+    .bail()
+    .isString().trim().isLength({ max: 50 }).withMessage('From station is too long'),
+  query('to')
+    .exists({ values: 'falsy' }).withMessage('To station is required')
+    .bail()
+    .isString().trim().isLength({ max: 50 }).withMessage('To station is too long'),
+  journeyDateRule(query('date')),
+];
+
+module.exports = {
+  trainIdRule,
+  createTrainRules,
+  updateTrainRules,
+  listTrainRules,
+  searchTrainRules,
+};

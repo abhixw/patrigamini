@@ -1,6 +1,8 @@
 const Train = require('../models/Train');
+const SeatInventory = require('../models/SeatInventory');
 const ApiError = require('../utils/ApiError');
 const { exactMatchInsensitive } = require('../utils/regex');
+const { toJourneyDate, getWeekday } = require('../utils/dateUtils');
 
 // Only these fields can be set by a client. Anything else in the body (_id, createdAt, ...)
 // is ignored, which prevents mass assignment.
@@ -51,4 +53,43 @@ const deleteTrain = async (id) => {
   return train;
 };
 
-module.exports = { listTrains, getTrainById, createTrain, updateTrain, deleteTrain };
+// Trains from -> to that run on the date's weekday, with seats left per class.
+// The query params are already validated by searchTrainRules.
+const searchTrains = async ({ from, to, date }) => {
+  const journeyDate = toJourneyDate(date);
+
+  const trains = await Train.find({
+    source: exactMatchInsensitive(from),
+    destination: exactMatchInsensitive(to),
+    isActive: true,
+    runningDays: getWeekday(journeyDate), // matches if the array contains this weekday
+  })
+    .sort({ departureTime: 1 })
+    .lean();
+
+  if (trains.length === 0) return [];
+
+  // ONE query for all trains (instead of one per train, the "N+1 query" problem).
+  const inventories = await SeatInventory.find({
+    train: { $in: trains.map((t) => t._id) },
+    journeyDate,
+  }).lean();
+
+  const seatsByKey = new Map(
+    inventories.map((inv) => [`${inv.train}_${inv.classType}`, inv.availableSeats])
+  );
+
+  return trains.map((train) => ({
+    ...train,
+    journeyDate: date,
+    classes: train.classes.map((cls) => ({
+      ...cls,
+      // No inventory yet means nobody has booked this class on this date: all seats are free.
+      availableSeats: seatsByKey.get(`${train._id}_${cls.type}`) ?? cls.totalSeats,
+    })),
+  }));
+};
+
+module.exports = {
+  searchTrains,
+  listTrains, getTrainById, createTrain, updateTrain, deleteTrain };

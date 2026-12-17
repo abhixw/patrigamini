@@ -6,6 +6,11 @@ const listTrains = asyncHandler(async (req, res) => {
   res.json({ success: true, data: trains });
 });
 
+const searchTrains = asyncHandler(async (req, res) => {
+  const trains = await trainService.searchTrains(req.query);
+  res.json({ success: true, data: trains });
+});
+
 const getTrain = asyncHandler(async (req, res) => {
   const train = await trainService.getTrainById(req.params.id);
   res.json({ success: true, data: train });
@@ -26,4 +31,4 @@ const deleteTrain = asyncHandler(async (req, res) => {
   res.json({ success: true, data: { id: train._id } });
 });
 
-module.exports = { listTrains, getTrain, createTrain, updateTrain, deleteTrain };
+module.exports = { listTrains, searchTrains, getTrain, createTrain, updateTrain, deleteTrain };

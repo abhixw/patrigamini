@@ -6,6 +6,7 @@ const {
   createTrainRules,
   updateTrainRules,
   listTrainRules,
+  searchTrainRules,
 } = require('../validators/trainValidator');
 
 const router = express.Router();
@@ -14,6 +15,10 @@ router
   .route('/')
   .get(listTrainRules, validate, controller.listTrains)
   .post(createTrainRules, validate, controller.createTrain);
+
+// Must be registered BEFORE '/:id'. Express matches routes in order, so otherwise
+// GET /search would be treated as GET /:id with id = "search" (and fail as an invalid ID).
+router.get('/search', searchTrainRules, validate, controller.searchTrains);
 
 router
   .route('/:id')
