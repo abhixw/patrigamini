@@ -21,16 +21,17 @@ const formatJourneyDate = (date) => new Date(date).toISOString().slice(0, 10);
 
 const getWeekday = (date) => WEEKDAYS[new Date(date).getUTCDay()];
 
-// Today's calendar date at 00:00 UTC.
-// NOTE: "today" is the UTC date. Between 00:00 and 05:30 IST this is still yesterday in UTC.
-const todayUtc = () => {
-  const now = new Date();
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-};
+// The railway runs on Indian time, so "today" is the current calendar date in India,
+// whatever time zone the server itself is in. It is returned in the same midnight-UTC form
+// as journey dates so the two can be compared directly.
+const BUSINESS_TIME_ZONE = 'Asia/Kolkata';
+const todayFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: BUSINESS_TIME_ZONE }); // en-CA = YYYY-MM-DD
 
-const isPastDate = (date) => new Date(date).getTime() < todayUtc().getTime();
+const today = () => toJourneyDate(todayFormatter.format(new Date()));
 
-const isBeyondDays = (date, days) => new Date(date).getTime() > todayUtc().getTime() + days * DAY_MS;
+const isPastDate = (date) => new Date(date).getTime() < today().getTime();
+
+const isBeyondDays = (date, days) => new Date(date).getTime() > today().getTime() + days * DAY_MS;
 
 const addDays = (date, days) => new Date(new Date(date).getTime() + days * DAY_MS);
 
@@ -38,7 +39,7 @@ module.exports = {
   toJourneyDate,
   formatJourneyDate,
   getWeekday,
-  todayUtc,
+  today,
   isPastDate,
   isBeyondDays,
   addDays,

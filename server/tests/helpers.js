@@ -1,5 +1,5 @@
 const Train = require('../src/models/Train');
-const { todayUtc, addDays, getWeekday, formatJourneyDate } = require('../src/utils/dateUtils');
+const { today, addDays, getWeekday, formatJourneyDate } = require('../src/utils/dateUtils');
 
 const trainData = (overrides = {}) => ({
   trainNumber: '12345',
@@ -21,7 +21,7 @@ const createTestTrain = (overrides) => Train.create(trainData(overrides));
 // First future date (from tomorrow) whose weekday does / doesn't match the train's running days.
 const findDate = (train, runs) => {
   for (let i = 1; i <= 14; i += 1) {
-    const date = addDays(todayUtc(), i);
+    const date = addDays(today(), i);
     if (train.runningDays.includes(getWeekday(date)) === runs) return formatJourneyDate(date);
   }
   throw new Error('No matching date found in the next 14 days');

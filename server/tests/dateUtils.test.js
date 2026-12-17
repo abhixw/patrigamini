@@ -3,7 +3,7 @@ const {
   getWeekday,
   isPastDate,
   isBeyondDays,
-  todayUtc,
+  today,
   addDays,
 } = require('../src/utils/dateUtils');
 const generatePnr = require('../src/utils/generatePnr');
@@ -25,10 +25,10 @@ describe('dateUtils', () => {
   });
 
   it('treats today as not past, and checks the booking window boundary', () => {
-    expect(isPastDate(todayUtc())).toBe(false);
-    expect(isPastDate(addDays(todayUtc(), -1))).toBe(true);
-    expect(isBeyondDays(addDays(todayUtc(), 120), 120)).toBe(false);
-    expect(isBeyondDays(addDays(todayUtc(), 121), 120)).toBe(true);
+    expect(isPastDate(today())).toBe(false);
+    expect(isPastDate(addDays(today(), -1))).toBe(true);
+    expect(isBeyondDays(addDays(today(), 120), 120)).toBe(false);
+    expect(isBeyondDays(addDays(today(), 121), 120)).toBe(true);
   });
 });
 

@@ -3,7 +3,7 @@ const SeatInventory = require('../models/SeatInventory');
 const Booking = require('../models/Booking');
 const ApiError = require('../utils/ApiError');
 const { exactMatchInsensitive } = require('../utils/regex');
-const { toJourneyDate, getWeekday, todayUtc } = require('../utils/dateUtils');
+const { toJourneyDate, getWeekday, today } = require('../utils/dateUtils');
 
 // Only these fields can be set by a client. Anything else in the body (_id, createdAt, ...)
 // is ignored, which prevents mass assignment.
@@ -56,7 +56,7 @@ const deleteTrain = async (id) => {
   const hasUpcomingBookings = await Booking.exists({
     train: train._id,
     status: 'CONFIRMED',
-    journeyDate: { $gte: todayUtc() },
+    journeyDate: { $gte: today() },
   });
   if (hasUpcomingBookings) {
     throw new ApiError(

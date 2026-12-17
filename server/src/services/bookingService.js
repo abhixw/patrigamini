@@ -8,7 +8,7 @@ const {
   getWeekday,
   isPastDate,
   isBeyondDays,
-  todayUtc,
+  today,
 } = require('../utils/dateUtils');
 const { BOOKING_WINDOW_DAYS } = require('../config/constants');
 
@@ -117,7 +117,7 @@ const cancelBooking = async (pnr) => {
   // With "find, check status, then save", both requests could see CONFIRMED and both would
   // give the seats back, creating seats out of nothing.
   const cancelled = await Booking.findOneAndUpdate(
-    { pnr, status: 'CONFIRMED', journeyDate: { $gte: todayUtc() } },
+    { pnr, status: 'CONFIRMED', journeyDate: { $gte: today() } },
     { $set: { status: 'CANCELLED', cancelledAt: new Date() } },
     { new: true }
   );
