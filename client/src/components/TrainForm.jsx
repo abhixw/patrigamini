@@ -1,10 +1,13 @@
 import { useRef, useState } from 'react';
 import Field from './Field';
 import ErrorMessage from './ErrorMessage';
+import StopsEditor from './StopsEditor';
+import useAsync from '../hooks/useAsync';
+import { listStations } from '../api/trains';
 import { CLASS_LABELS, CLASS_TYPES, fieldErrorsFromApi } from '../utils/format';
 import { WEEKDAYS } from '../utils/date';
-
-const TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
+import { TIME_REGEX } from '../utils/route';
+import { stopsFromSimple, toApiStops, toEditableStop, validateStops } from '../utils/stops';
 
 // Mirrors the server rules so most mistakes are shown before the request is sent.
 const validateTrain = (v) => {
@@ -12,13 +15,17 @@ const validateTrain = (v) => {
   if (!/^\d{5}$/.test(v.trainNumber.trim())) errors.trainNumber = 'Must be exactly 5 digits';
   if (!v.name.trim()) errors.name = 'Name is required';
   else if (v.name.trim().length > 100) errors.name = 'At most 100 characters';
-  if (!v.source.trim()) errors.source = 'Source is required';
-  if (!v.destination.trim()) errors.destination = 'Destination is required';
-  else if (v.source.trim().toLowerCase() === v.destination.trim().toLowerCase()) {
-    errors.destination = 'Source and destination must be different';
+  if (v.stops) {
+    Object.assign(errors, validateStops(v.stops, v.classes.map((c) => c.type)));
+  } else {
+    if (!v.source.trim()) errors.source = 'Source is required';
+    if (!v.destination.trim()) errors.destination = 'Destination is required';
+    else if (v.source.trim().toLowerCase() === v.destination.trim().toLowerCase()) {
+      errors.destination = 'Source and destination must be different';
+    }
+    if (!TIME_REGEX.test(v.departureTime)) errors.departureTime = 'Enter a time (HH:mm)';
+    if (!TIME_REGEX.test(v.arrivalTime)) errors.arrivalTime = 'Enter a time (HH:mm)';
   }
-  if (!TIME_REGEX.test(v.departureTime)) errors.departureTime = 'Enter a time (HH:mm)';
-  if (!TIME_REGEX.test(v.arrivalTime)) errors.arrivalTime = 'Enter a time (HH:mm)';
   if (v.runningDays.length === 0) errors.runningDays = 'Select at least one day';
 
   v.classes.forEach((c, i) => {
@@ -26,6 +33,7 @@ const validateTrain = (v) => {
     if (c.totalSeats === '' || !Number.isInteger(seats) || seats < 1 || seats > 500) {
       errors[`classes.${i}.totalSeats`] = 'Whole number from 1 to 500';
     }
+    if (v.stops) return; // fares are set per stop
     const fare = Number(c.fare);
     if (c.fare === '' || Number.isNaN(fare) || fare < 1) errors[`classes.${i}.fare`] = 'At least 1';
   });
@@ -45,7 +53,31 @@ const toFormValues = (train) => ({
     key: i,
   })),
   isActive: train ? train.isActive : true,
+  // null: a train without stops in between, edited with the simple fields above. Otherwise the
+  // stops are edited, and the simple fields and class fares follow from the first and last one.
+  stops: train?.stops?.length > 2 ? train.stops.map(toEditableStop) : null,
 });
+
+// The part of the request that describes the route.
+const routePayload = (v) => {
+  if (!v.stops) {
+    return {
+      source: v.source.trim(),
+      destination: v.destination.trim(),
+      departureTime: v.departureTime,
+      arrivalTime: v.arrivalTime,
+      classes: v.classes.map(({ type, totalSeats, fare }) => ({
+        type,
+        totalSeats: Number(totalSeats),
+        fare: Number(fare),
+      })),
+    };
+  }
+  return {
+    stops: toApiStops(v.stops, v.classes.map((c) => c.type)),
+    classes: v.classes.map(({ type, totalSeats }) => ({ type, totalSeats: Number(totalSeats) })),
+  };
+};
 
 export default function TrainForm({ train, onSubmit, submitLabel }) {
   const [values, setValues] = useState(() => toFormValues(train));
@@ -53,6 +85,7 @@ export default function TrainForm({ train, onSubmit, submitLabel }) {
   const [formError, setFormError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const nextKey = useRef(values.classes.length);
+  const { data: stations } = useAsync(listStations, []); // suggestions only: the form works without
 
   const clearError = (key) => setErrors((prev) => ({ ...prev, [key]: undefined }));
 
@@ -72,11 +105,34 @@ export default function TrainForm({ train, onSubmit, submitLabel }) {
     clearError('runningDays');
   };
 
+  const changeStops = (stops, errorKey) => {
+    setValues((prev) => ({ ...prev, stops }));
+    if (errorKey) clearError(errorKey);
+    else setErrors({});
+  };
+
+  // Keep the saved arrival day while the times are the saved ones (a run can take days).
+  const addFirstStop = () => {
+    const timesKept = train?.departureTime === values.departureTime && train?.arrivalTime === values.arrivalTime;
+    changeStops(stopsFromSimple(values, timesKept ? train.stops?.[1]?.dayOffset : undefined));
+  };
+
   const updateClass = (index, field, value) => {
-    setValues((prev) => ({
-      ...prev,
-      classes: prev.classes.map((c, i) => (i === index ? { ...c, [field]: value } : c)),
-    }));
+    setValues((prev) => {
+      const before = prev.classes[index].type;
+      return {
+        ...prev,
+        classes: prev.classes.map((c, i) => (i === index ? { ...c, [field]: value } : c)),
+        // Choosing another class keeps the fares typed in that column.
+        stops:
+          field === 'type' && prev.stops
+            ? prev.stops.map(({ fares: { [before]: fare, ...others }, ...stop }) => ({
+                ...stop,
+                fares: { ...others, [value]: fare },
+              }))
+            : prev.stops,
+      };
+    });
     clearError(`classes.${index}.${field}`);
   };
 
@@ -91,7 +147,15 @@ export default function TrainForm({ train, onSubmit, submitLabel }) {
   };
 
   const removeClass = (index) => {
-    setValues((prev) => ({ ...prev, classes: prev.classes.filter((_, i) => i !== index) }));
+    setValues((prev) => ({
+      ...prev,
+      classes: prev.classes.filter((_, i) => i !== index),
+      // Its fares go too, so adding the class again starts empty.
+      stops: prev.stops?.map((stop) => ({
+        ...stop,
+        fares: { ...stop.fares, [prev.classes[index].type]: undefined },
+      })) ?? null,
+    }));
     setErrors({});
   };
 
@@ -107,16 +171,8 @@ export default function TrainForm({ train, onSubmit, submitLabel }) {
       await onSubmit({
         trainNumber: values.trainNumber.trim(),
         name: values.name.trim(),
-        source: values.source.trim(),
-        destination: values.destination.trim(),
-        departureTime: values.departureTime,
-        arrivalTime: values.arrivalTime,
         runningDays: values.runningDays,
-        classes: values.classes.map(({ type, totalSeats, fare }) => ({
-          type,
-          totalSeats: Number(totalSeats),
-          fare: Number(fare),
-        })),
+        ...routePayload(values),
         isActive: values.isActive,
       });
     } catch (err) {
@@ -151,41 +207,59 @@ export default function TrainForm({ train, onSubmit, submitLabel }) {
             onChange={handleChange}
           />
         </Field>
-        <Field id="source" label="Source" error={errors.source}>
-          <input
-            id="source"
-            name="source"
-            value={values.source}
-            onChange={handleChange}
-          />
-        </Field>
-        <Field id="destination" label="Destination" error={errors.destination}>
-          <input
-            id="destination"
-            name="destination"
-            value={values.destination}
-            onChange={handleChange}
-          />
-        </Field>
-        <Field id="departureTime" label="Departure time" error={errors.departureTime}>
-          <input
-            id="departureTime"
-            name="departureTime"
-            type="time"
-            value={values.departureTime}
-            onChange={handleChange}
-          />
-        </Field>
-        <Field id="arrivalTime" label="Arrival time" error={errors.arrivalTime}>
-          <input
-            id="arrivalTime"
-            name="arrivalTime"
-            type="time"
-            value={values.arrivalTime}
-            onChange={handleChange}
-          />
-        </Field>
+        {!values.stops && (
+          <>
+            <Field id="source" label="Source" error={errors.source}>
+              <input
+                id="source"
+                name="source"
+                value={values.source}
+                onChange={handleChange}
+              />
+            </Field>
+            <Field id="destination" label="Destination" error={errors.destination}>
+              <input
+                id="destination"
+                name="destination"
+                value={values.destination}
+                onChange={handleChange}
+              />
+            </Field>
+            <Field id="departureTime" label="Departure time" error={errors.departureTime}>
+              <input
+                id="departureTime"
+                name="departureTime"
+                type="time"
+                value={values.departureTime}
+                onChange={handleChange}
+              />
+            </Field>
+            <Field id="arrivalTime" label="Arrival time" error={errors.arrivalTime}>
+              <input
+                id="arrivalTime"
+                name="arrivalTime"
+                type="time"
+                value={values.arrivalTime}
+                onChange={handleChange}
+              />
+            </Field>
+          </>
+        )}
       </div>
+
+      {values.stops ? (
+        <StopsEditor
+          stops={values.stops}
+          classTypes={values.classes.map((c) => c.type)}
+          errors={errors}
+          onChange={changeStops}
+          stationNames={(stations || []).map((station) => station.name)}
+        />
+      ) : (
+        <button type="button" className="btn btn-small spaced-top" onClick={addFirstStop}>
+          + Add stops in between
+        </button>
+      )}
 
       <fieldset className="spaced">
         <legend>Running days</legend>
@@ -233,15 +307,17 @@ export default function TrainForm({ train, onSubmit, submitLabel }) {
                 onChange={(e) => updateClass(i, 'totalSeats', e.target.value)}
               />
             </Field>
-            <Field id={`class${i}-fare`} label="Fare (₹)" error={errors[`classes.${i}.fare`]}>
-              <input
-                id={`class${i}-fare`}
-                type="number"
-                min="1"
-                value={c.fare}
-                onChange={(e) => updateClass(i, 'fare', e.target.value)}
-              />
-            </Field>
+            {!values.stops && (
+              <Field id={`class${i}-fare`} label="Fare (₹)" error={errors[`classes.${i}.fare`]}>
+                <input
+                  id={`class${i}-fare`}
+                  type="number"
+                  min="1"
+                  value={c.fare}
+                  onChange={(e) => updateClass(i, 'fare', e.target.value)}
+                />
+              </Field>
+            )}
             {values.classes.length > 1 && (
               <button
                 type="button"

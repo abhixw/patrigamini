@@ -149,6 +149,22 @@ describe('trains with stops', () => {
     expect(res.body.data.stops).toHaveLength(4);
   });
 
+  it('saves a train whose stops are sent back unchanged, with or without class fares', async () => {
+    const train = await createMultiStopTrain();
+    const { stops } = JSON.parse(JSON.stringify(train));
+    for (const classes of [
+      [{ type: 'SL', totalSeats: 6 }, { type: '3A', totalSeats: 3 }],
+      [{ type: 'SL', totalSeats: 7, fare: 400 }, { type: '3A', totalSeats: 3, fare: 1000 }],
+    ]) {
+      const res = await request(app).put(`/api/trains/${train._id}`).set('Cookie', admin).send({ stops, classes });
+      expect(res.status).toBe(200);
+      expect(res.body.data.classes).toEqual([
+        { type: 'SL', totalSeats: classes[0].totalSeats, fare: 400 },
+        { type: '3A', totalSeats: 3, fare: 1000 },
+      ]);
+    }
+  });
+
   it('refuses to change the route or fares of a multi-stop train the simple way', async () => {
     const train = await createMultiStopTrain();
     const res = await request(app)

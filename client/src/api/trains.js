@@ -8,14 +8,24 @@ export const listTrains = (params) => client.get('/trains', { params });
 
 export const getTrain = (id) => client.get(`/trains/${id}`);
 
-export const createTrain = (data) => client.post('/trains', data);
+// Saving a train may add or remove stations, so the suggestions below are fetched again.
+const thenForgetStations = (request) =>
+  request.then((train) => {
+    stationsRequest = null;
+    return train;
+  });
 
-export const updateTrain = (id, data) => client.put(`/trains/${id}`, data);
+export const createTrain = (data) => thenForgetStations(client.post('/trains', data));
+
+export const updateTrain = (id, data) => thenForgetStations(client.put(`/trains/${id}`, data));
 
 export const deleteTrain = (id) => client.delete(`/trains/${id}`);
 
+// Stations that trains call at, with their city (for the admin's stops editor).
+export const listStations = () => client.get('/stations');
+
 // Station names for the search form's suggestions. Fetched once per visit and shared by every
-// form (they change only when an admin adds a route). A failed request is not kept, so the
+// form (they change only when an admin saves a train). A failed request is not kept, so the
 // next form tries again.
 let stationsRequest = null;
 export const getStations = () => {

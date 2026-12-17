@@ -36,6 +36,22 @@
     {
       "key": "adminPassword",
       "value": "Admin@1234"
+    },
+    {
+      "key": "firstTrainId",
+      "value": ""
+    },
+    {
+      "key": "secondTrainId",
+      "value": ""
+    },
+    {
+      "key": "journeyReference",
+      "value": ""
+    },
+    {
+      "key": "journeyPnr",
+      "value": ""
     }
   ],
   "item": [
@@ -1528,6 +1544,701 @@
               "path": [
                 "trains",
                 "{{trainId}}"
+              ]
+            },
+            "description": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "Journeys",
+      "item": [
+        {
+          "name": "Create a train with stops (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('firstTrainId', pm.response.json().data._id);",
+                  "pm.test('Summary comes from the stops', () => { const t = pm.response.json().data; pm.expect([t.source, t.destination, t.classes[0].fare]).to.eql(['Postman A', 'Postman C', 200]); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/trains",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trains"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trainNumber\": \"98761\",\n  \"name\": \"Postman Connection 1\",\n  \"runningDays\": [\n    \"Mon\",\n    \"Tue\",\n    \"Wed\",\n    \"Thu\",\n    \"Fri\",\n    \"Sat\",\n    \"Sun\"\n  ],\n  \"classes\": [\n    {\n      \"type\": \"SL\",\n      \"totalSeats\": 5\n    }\n  ],\n  \"stops\": [\n    {\n      \"station\": \"Postman A\",\n      \"departureTime\": \"06:00\",\n      \"dayOffset\": 0,\n      \"fares\": {\n        \"SL\": 0\n      }\n    },\n    {\n      \"station\": \"Postman B\",\n      \"arrivalTime\": \"08:00\",\n      \"departureTime\": \"08:10\",\n      \"dayOffset\": 0,\n      \"fares\": {\n        \"SL\": 100\n      }\n    },\n    {\n      \"station\": \"Postman C\",\n      \"arrivalTime\": \"11:00\",\n      \"dayOffset\": 0,\n      \"fares\": {\n        \"SL\": 200\n      }\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Fares are cumulative from the first stop. source, destination, times and class fares are derived."
+          }
+        },
+        {
+          "name": "Create the connecting train (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('secondTrainId', pm.response.json().data._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/trains",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trains"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trainNumber\": \"98762\",\n  \"name\": \"Postman Connection 2\",\n  \"runningDays\": [\n    \"Mon\",\n    \"Tue\",\n    \"Wed\",\n    \"Thu\",\n    \"Fri\",\n    \"Sat\",\n    \"Sun\"\n  ],\n  \"classes\": [\n    {\n      \"type\": \"SL\",\n      \"totalSeats\": 3\n    }\n  ],\n  \"stops\": [\n    {\n      \"station\": \"Postman C\",\n      \"departureTime\": \"12:00\",\n      \"dayOffset\": 0,\n      \"fares\": {\n        \"SL\": 0\n      }\n    },\n    {\n      \"station\": \"Postman D\",\n      \"arrivalTime\": \"15:00\",\n      \"dayOffset\": 0,\n      \"fares\": {\n        \"SL\": 250\n      }\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Create a train whose fares go down (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/trains",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trains"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trainNumber\": \"98763\",\n  \"name\": \"Postman Connection 1\",\n  \"runningDays\": [\n    \"Mon\",\n    \"Tue\",\n    \"Wed\",\n    \"Thu\",\n    \"Fri\",\n    \"Sat\",\n    \"Sun\"\n  ],\n  \"classes\": [\n    {\n      \"type\": \"SL\",\n      \"totalSeats\": 5\n    }\n  ],\n  \"stops\": [\n    {\n      \"station\": \"Postman A\",\n      \"departureTime\": \"06:00\",\n      \"dayOffset\": 0,\n      \"fares\": {\n        \"SL\": 0\n      }\n    },\n    {\n      \"station\": \"Postman B\",\n      \"arrivalTime\": \"08:00\",\n      \"departureTime\": \"08:10\",\n      \"dayOffset\": 0,\n      \"fares\": {\n        \"SL\": 300\n      }\n    },\n    {\n      \"station\": \"Postman C\",\n      \"arrivalTime\": \"11:00\",\n      \"dayOffset\": 0,\n      \"fares\": {\n        \"SL\": 200\n      }\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Stations",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Includes the new stops', () => pm.expect(pm.response.json().data.map((s) => s.name)).to.include('Postman B'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/stations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "stations"
+              ]
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Search journeys",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('One change, 100 + 250', () => { const [j] = pm.response.json().data.journeys; pm.expect(j.segments).to.have.length(2); pm.expect(j.fare).to.eql(350); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/journeys/search",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "journeys",
+                "search"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"from\": \"Postman B\",\n  \"to\": \"Postman D\",\n  \"date\": \"{{journeyDate}}\",\n  \"classType\": \"SL\",\n  \"passengers\": 2,\n  \"objective\": \"CHEAPEST\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Search from an unknown place (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/journeys/search",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "journeys",
+                "search"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"from\": \"Atlantis\",\n  \"to\": \"Postman D\",\n  \"date\": \"{{journeyDate}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Quote a journey",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Bookable, 700 for 2', () => { const q = pm.response.json().data; pm.expect(q.bookable).to.eql(true); pm.expect(q.totalFare).to.eql(700); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/journeys/quote",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "journeys",
+                "quote"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"classType\": \"SL\",\n  \"passengers\": 2,\n  \"segments\": [\n    {\n      \"trainId\": \"{{firstTrainId}}\",\n      \"date\": \"{{journeyDate}}\",\n      \"from\": \"Postman B\",\n      \"to\": \"Postman C\"\n    },\n    {\n      \"trainId\": \"{{secondTrainId}}\",\n      \"date\": \"{{journeyDate}}\",\n      \"from\": \"Postman C\",\n      \"to\": \"Postman D\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Book a journey with one full train (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Nothing was booked', () => pm.expect(pm.response.json().error.message).to.include('Nothing was booked'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/journeys/book",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "journeys",
+                "book"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"classType\": \"SL\",\n  \"contactPhone\": \"9876543210\",\n  \"passengers\": [\n    {\n      \"name\": \"Passenger 1\",\n      \"age\": 30,\n      \"gender\": \"Female\"\n    },\n    {\n      \"name\": \"Passenger 2\",\n      \"age\": 30,\n      \"gender\": \"Female\"\n    },\n    {\n      \"name\": \"Passenger 3\",\n      \"age\": 30,\n      \"gender\": \"Female\"\n    },\n    {\n      \"name\": \"Passenger 4\",\n      \"age\": 30,\n      \"gender\": \"Female\"\n    }\n  ],\n  \"segments\": [\n    {\n      \"trainId\": \"{{firstTrainId}}\",\n      \"date\": \"{{journeyDate}}\",\n      \"from\": \"Postman B\",\n      \"to\": \"Postman C\"\n    },\n    {\n      \"trainId\": \"{{secondTrainId}}\",\n      \"date\": \"{{journeyDate}}\",\n      \"from\": \"Postman C\",\n      \"to\": \"Postman D\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "The second train has 3 seats, so no seat is taken on the first one either."
+          }
+        },
+        {
+          "name": "Book trains that do not connect (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/journeys/book",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "journeys",
+                "book"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"classType\": \"SL\",\n  \"contactPhone\": \"9876543210\",\n  \"passengers\": [\n    {\n      \"name\": \"Passenger 1\",\n      \"age\": 30,\n      \"gender\": \"Female\"\n    }\n  ],\n  \"segments\": [\n    {\n      \"trainId\": \"{{secondTrainId}}\",\n      \"date\": \"{{journeyDate}}\",\n      \"from\": \"Postman C\",\n      \"to\": \"Postman D\"\n    },\n    {\n      \"trainId\": \"{{firstTrainId}}\",\n      \"date\": \"{{journeyDate}}\",\n      \"from\": \"Postman B\",\n      \"to\": \"Postman C\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Book the whole journey (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "const journey = pm.response.json().data;",
+                  "pm.collectionVariables.set('journeyReference', journey.reference);",
+                  "pm.collectionVariables.set('journeyPnr', journey.bookings[0].pnr);",
+                  "pm.test('A PNR per train, fare from the server', () => { pm.expect(journey.bookings).to.have.length(2); pm.expect(journey.totalFare).to.eql(700); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/journeys/book",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "journeys",
+                "book"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"classType\": \"SL\",\n  \"contactPhone\": \"9876543210\",\n  \"passengers\": [\n    {\n      \"name\": \"Passenger 1\",\n      \"age\": 30,\n      \"gender\": \"Female\"\n    },\n    {\n      \"name\": \"Passenger 2\",\n      \"age\": 30,\n      \"gender\": \"Female\"\n    }\n  ],\n  \"segments\": [\n    {\n      \"trainId\": \"{{firstTrainId}}\",\n      \"date\": \"{{journeyDate}}\",\n      \"from\": \"Postman B\",\n      \"to\": \"Postman C\"\n    },\n    {\n      \"trainId\": \"{{secondTrainId}}\",\n      \"date\": \"{{journeyDate}}\",\n      \"from\": \"Postman C\",\n      \"to\": \"Postman D\"\n    }\n  ],\n  \"totalFare\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Needs MongoDB as a replica set; a standalone server answers 503."
+          }
+        },
+        {
+          "name": "Get the journey",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Confirmed', () => pm.expect(pm.response.json().data.status).to.eql('CONFIRMED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/journeys/{{journeyReference}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "journeys",
+                "{{journeyReference}}"
+              ]
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Cancel one of its trains (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookings/pnr/{{journeyPnr}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "pnr",
+                "{{journeyPnr}}",
+                "cancel"
+              ]
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Change its stations while booked (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/trains/{{secondTrainId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trains",
+                "{{secondTrainId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stops\": [\n    {\n      \"station\": \"Postman X\",\n      \"departureTime\": \"12:00\",\n      \"dayOffset\": 0,\n      \"fares\": {\n        \"SL\": 0\n      }\n    },\n    {\n      \"station\": \"Postman D\",\n      \"arrivalTime\": \"15:00\",\n      \"dayOffset\": 0,\n      \"fares\": {\n        \"SL\": 250\n      }\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Cancel the journey",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Every train is cancelled', () => pm.response.json().data.bookings.forEach((b) => pm.expect(b.status).to.eql('CANCELLED')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/journeys/{{journeyReference}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "journeys",
+                "{{journeyReference}}",
+                "cancel"
+              ]
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Cancel the journey again (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/journeys/{{journeyReference}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "journeys",
+                "{{journeyReference}}",
+                "cancel"
+              ]
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Seats are back",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('All 5 and 3 seats are free', () => pm.expect(pm.response.json().data.segments.map((s) => s.seatsLeft)).to.eql([5, 3]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/journeys/quote",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "journeys",
+                "quote"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"classType\": \"SL\",\n  \"passengers\": 1,\n  \"segments\": [\n    {\n      \"trainId\": \"{{firstTrainId}}\",\n      \"date\": \"{{journeyDate}}\",\n      \"from\": \"Postman B\",\n      \"to\": \"Postman C\"\n    },\n    {\n      \"trainId\": \"{{secondTrainId}}\",\n      \"date\": \"{{journeyDate}}\",\n      \"from\": \"Postman C\",\n      \"to\": \"Postman D\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Delete the first train",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/trains/{{firstTrainId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trains",
+                "{{firstTrainId}}"
+              ]
+            },
+            "description": null
+          }
+        },
+        {
+          "name": "Delete the connecting train",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/trains/{{secondTrainId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trains",
+                "{{secondTrainId}}"
               ]
             },
             "description": null

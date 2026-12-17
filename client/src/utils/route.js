@@ -2,6 +2,7 @@
 // A stop's dayOffset is the day of its arrival (for the first stop, its departure), counted
 // from the day the train leaves its origin.
 
+export const TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DAY_MINUTES = 24 * 60;
 
 const toMinutes = (hhmm) => {
@@ -10,8 +11,12 @@ const toMinutes = (hhmm) => {
 };
 
 // Minutes after midnight of the origin day.
-const arrivalOf = (stop) => (stop.dayOffset || 0) * DAY_MINUTES + toMinutes(stop.arrivalTime);
-const departureOf = (stop) => (stop.dayOffset || 0) * DAY_MINUTES + toMinutes(stop.departureTime);
+export const arrivalOf = (stop) => (stop.dayOffset || 0) * DAY_MINUTES + toMinutes(stop.arrivalTime);
+// A departure clock time earlier than the arrival means the halt crosses midnight.
+export const departureOf = (stop) => {
+  const departure = (stop.dayOffset || 0) * DAY_MINUTES + toMinutes(stop.departureTime);
+  return stop.arrivalTime && departure < arrivalOf(stop) ? departure + DAY_MINUTES : departure;
+};
 
 export const formatDuration = (minutes) =>
   `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;

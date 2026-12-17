@@ -209,6 +209,18 @@ describe('on a replica set', () => {
       expect(await legsOf(second)).toEqual([3]);
     });
 
+    it('returns the seats once when the journey, one of its PNRs and an admin cancel together', async () => {
+      const journey = (await book()).body.data;
+      const admin = await adminCookie();
+      const onePnr = () =>
+        request(app).patch(`/api/bookings/pnr/${journey.bookings[0].pnr}/cancel`).set('Cookie', user);
+      const [byPnr, ...whole] = await Promise.all([onePnr(), cancel(journey.reference), cancel(journey.reference, admin)]);
+      expect(byPnr.status).toBe(409);
+      expect(whole.map((r) => r.status).sort()).toEqual([200, 409]);
+      expect(await legsOf(first)).toEqual([5, 5]);
+      expect(await legsOf(second)).toEqual([3]);
+    });
+
     it('does not let one train be cancelled on its own', async () => {
       const journey = (await book()).body.data;
       const res = await request(app).patch(`/api/bookings/pnr/${journey.bookings[1].pnr}/cancel`).set('Cookie', user);
@@ -232,6 +244,42 @@ describe('on a replica set', () => {
       const res = await cancel(reference);
       expect(res.status).toBe(400);
       expect(await legsOf(second)).toEqual([2]);
+    });
+  });
+
+  describe('cached answers', () => {
+    const planner = () =>
+      request(app).post('/api/journeys/search').send({ from: 'Bravo', to: 'Delta', date: TOMORROW, classType: 'SL' });
+    const availability = () => request(app).get(`/api/trains/${second._id}/availability?date=${TOMORROW}`);
+    const stats = (admin) => request(app).get('/api/admin/stats').set('Cookie', admin);
+
+    it('are all renewed by a journey booking and by its cancellation', async () => {
+      const admin = await adminCookie();
+      const read = async () => {
+        const all = await Promise.all([planner(), availability(), stats(admin)]);
+        return {
+          cache: all.map((res) => res.headers['x-cache']),
+          planner: all[0].body.data.journeys[0].segments.map((s) => s.seatsLeft),
+          availability: all[1].body.data.classes[0].availableSeats,
+          bookings: all[2].body.data.totalBookings,
+        };
+      };
+      const ALL = (status) => [status, status, status];
+      expect(await read()).toMatchObject({ cache: ALL('MISS'), planner: [5, 3], availability: 3, bookings: 0 });
+      expect(await read()).toMatchObject({ cache: ALL('HIT') });
+
+      const { reference } = (await book({ passengers: passengers(2) })).body.data;
+      expect(await read()).toMatchObject({ cache: ALL('MISS'), planner: [3, 1], availability: 1, bookings: 2 });
+      expect(await read()).toMatchObject({ cache: ALL('HIT') });
+
+      await cancel(reference);
+      expect(await read()).toMatchObject({ cache: ALL('MISS'), planner: [5, 3], availability: 3 });
+    });
+
+    it('stay valid when a booking is refused, because nothing changed', async () => {
+      await planner();
+      expect((await book({ passengers: passengers(4) })).status).toBe(409);
+      expect((await planner()).headers['x-cache']).toBe('HIT');
     });
   });
 });

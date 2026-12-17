@@ -51,6 +51,7 @@ implement the remaining features. I reviewed, tested and verified all of it myse
 | 6 | AI search + Redis caching | Claude Code | Added natural-language search (Groq API, gpt-oss-120b) and a Redis cache layer with version-based invalidation and a rate limit. | 50 Jest tests (fake Redis + mocked model); tried real sentences against Groq (aliases like Bombay/Calcutta, relative dates, a prompt-injection attempt); removed the cache invalidation to confirm the stale-data tests fail; checked X-Cache HIT/MISS on the live server. |
 | 7 | Authentication + separate admin/user portals | Claude Code | Added register/login with bcrypt and JWT in httpOnly cookies, a separate cookie and login page per portal, role checks on every protected route, and booking ownership. | 68 Jest tests (including 18 auth tests); removed the ownership filter to confirm a test fails; Postman run with both sessions (44 requests, 53 assertions); browser run of both portals, including an open-redirect attempt. |
 | 8 | Low-latency work | Claude Code | Wrote a benchmark first, found that a booking spent ~27 of its 32 ms waiting for three disk flushes, then cut flushes, round trips, payload and bundle size (table above). | Ran old and new versions alternately three times and reported medians, including the numbers that did not improve; checked the search plan with `explain()` (IXSCAN); 74 Jest tests plus new cache-staleness and endpoint tests; confirmed in the browser that the booking page makes no request after a hovered click. |
+| 9 | Journey planner + multi-train booking | Claude Code | Added routes with stops, seats per leg, a route engine (no AI in route or fare calculations), the planner pages, all-or-nothing journey booking in a MongoDB transaction, and the admin stops editor. | 316 Jest tests, including a brute-force cross-check of the engine on 150 random networks; broke the code on purpose to see the tests fail; load test of simultaneous bookings and cancellations; Postman run (64 requests, 86 assertions); browser run at three screen sizes. |
 
 **What I learned:** AI tools are fast at boilerplate but confidently produce broken code;
 every change needed review, and tests were the only reliable way to know it worked.
@@ -74,6 +75,7 @@ every change needed review, and tests were the only reliable way to know it work
 - Own login page, dark sidebar layout and session; admin accounts cannot be registered, only seeded
 - Dashboard: trains, bookings, cancellations, revenue, top 5 trains (MongoDB aggregation)
 - Create, edit and delete trains (running days, classes, seats and fares)
+- Edit a train's route stop by stop: stations, arrival and departure, day, and the fare of each class. Its stations can't change while it has upcoming bookings
 - A train with upcoming bookings cannot be deleted (it can be deactivated instead)
 - Passenger chart for any train and date, including which account made each booking
 
@@ -91,8 +93,8 @@ every change needed review, and tests were the only reliable way to know it work
 - Redis cache for search results, admin stats and AI answers, invalidated on every write; the app keeps working if Redis is down
 - Redis rate limit on the AI endpoint (10 requests per minute per client)
 - Low latency by design and by measurement: one disk flush per booking, single-request pages with prefetch, collation indexes, gzip, `Server-Timing` on every response, and a repeatable benchmark (`npm run bench`)
-- 312 automated tests (Jest, Supertest, in-memory MongoDB, fake Redis, mocked AI model), including a brute-force cross-check of the journey engine on 150 random networks, a concurrency script and two benchmarks (API latency, route search)
-- Postman collection with 46 requests and 59 assertions, run as both a user and an admin
+- 316 automated tests (Jest, Supertest, in-memory MongoDB, fake Redis, mocked AI model), including a brute-force cross-check of the journey engine on 150 random networks, two concurrency scripts and two benchmarks (API latency, route search)
+- Postman collection with 64 requests and 86 assertions, run as both a user and an admin
 
 ## Tech stack
 
@@ -162,7 +164,8 @@ server/
     migrations/    routeStops
   tests/           setup, helpers, auth, trains, trainRoutes, bookings, cache, ai, dateUtils,
                    journeys.engine (+ fixtures/simulatedNetwork), journeys.api, journeyBookings
-  scripts/         concurrencyTest.js, benchmark.js, benchmarkRoutes.js, migrate.js
+  scripts/         concurrencyTest.js, journeyConcurrencyTest.js, benchmark.js,
+                   benchmarkRoutes.js, migrate.js
   seed.js
 client/
   src/
@@ -174,7 +177,7 @@ client/
                    AuthForm, Field, Loader, ErrorMessage, StatusBadge, ConfirmDialog,
                    AiSearch, SearchForm, TrainCard, ClassAvailability, JourneyPlanner,
                    JourneyFilters, JourneyCard, JourneyLegs, BookingForm, PassengerForm,
-                   PassengerTable, BookingDetails, TrainForm, ResponseTime
+                   PassengerTable, BookingDetails, TrainForm, StopsEditor, ResponseTime
     pages/         Home, SearchResults, BookTicket, BookJourney, BookingConfirmation,
                    JourneyDetails, PnrStatus, MyBookings,
                    Login, Register, NotFound,
@@ -341,7 +344,24 @@ Any failure undoes all of it. If two bookings want the same counter, MongoDB abo
 
 **Transactions need a replica set** (a single node is enough; MongoDB Atlas always is one). On a standalone server, journey booking answers 503 and changes nothing; single-train booking does not use transactions and works everywhere. To turn a local server into a one-node replica set, add `replication: { replSetName: rs0 }` to `mongod.conf`, restart it, and run `rs.initiate()` once in `mongosh`.
 
-`tests/journeyBookings.test.js` runs on a real one-node replica set: a full train books nothing; a failure after seats were taken gives them back; a PNR collision is retried; 8 journeys and 4 single bookings arriving together for 3 seats sell exactly 3; cancellations arriving together return the seats once.
+`tests/journeyBookings.test.js` runs on a real one-node replica set: a full train books nothing; a failure after seats were taken gives them back; a PNR collision is retried; 8 journeys and 4 single bookings arriving together for 3 seats sell exactly 3; cancellations arriving together return the seats once; cached searches, seat counts and statistics are renewed by a journey booking and its cancellation.
+
+**Proof:** `npm run concurrency:journeys` sends real requests to the running server. It creates two SIMULATED trains and a temporary user, and deletes them afterwards:
+
+- 30 journeys at once, with 30 seats on the first train and 5 on the second: 5 booked, 25 refused, and the first train keeps exactly 25 free seats.
+- Each of those 5 journeys cancelled 3 times at once: 5 succeed, 10 are refused, and every seat is back once.
+- Booking time for 200 journeys of 2 trains each, with a seat for everybody:
+
+| Trains | Requests at once | p50 | p95 | Journeys per second | Not booked |
+|---|---|---|---|---|---|
+| Spread over 50 days | 1 | 14.7 ms | 17.0 ms | 67 | 0 |
+| Spread over 50 days | 10 | 22.4 ms | 30.2 ms | 430 | 0 |
+| Spread over 50 days | 25 | 40.3 ms | 50.6 ms | 586 | 0 |
+| Same two trains and day | 1 | 14.8 ms | 16.5 ms | 68 | 0 |
+| Same two trains and day | 10 | 33.7 ms | 97.2 ms | 226 | 0 |
+| Same two trains and day | 25 | 114.6 ms | 432.6 ms | 148 | 0 |
+
+When everybody wants the same trains, bookings have to wait for each other and some are run again, so it gets slower but never wrong. *Measured once on a MacBook over localhost, with an in-memory-server replica set of one node and without Redis; compare the rows, not the absolute numbers.*
 
 ## Journey engine: connecting trains
 
@@ -359,7 +379,7 @@ The edges are *board* (only a departure that leaves after the station's minimum 
 
 - budget;
 - maximum changes, wait and total duration;
-- seats on every leg it rides (`legs[]` from Phase 3);
+- seats on every leg it rides (`legs[]`, see Data models);
 - changes only within the same station (Mumbai Central and Bandra Terminus are different stations).
 
 **Algorithms.**
@@ -510,15 +530,16 @@ To try it: search **Delhi → Mumbai** for a Saturday (the daily Rajdhani and th
 
 ```bash
 cd server
-npm test                 # 312 tests: in-memory MongoDB, fake Redis, mocked AI model (no real services, no API cost)
+npm test                 # 316 tests: in-memory MongoDB, fake Redis, mocked AI model (no real services, no API cost)
 npm run concurrency      # needs the API running; proves no overbooking (uses a temporary signed-in user)
+npm run concurrency:journeys  # needs the API running and a replica set; journeys are all or nothing, with timings
 npm run bench            # needs the API running; p50/p95/p99 latency per operation + throughput
 npm run bench:routes     # no services needed; journey engine on a generated SIMULATED network
 ```
 
 What the tests cover: registration (role can't be set by the client, duplicate email, weak password, hash never returned), login on each portal (generic 401, portals kept apart, rate limit), `/me`, logout, tampered and deleted-account tokens, 401/403 on protected routes, booking ownership (another user's PNR → 404, can't cancel it, admin can see it, owner taken from the session), My bookings; train CRUD and validation (400/404/409), validators running on update, weekday-aware search, seat decrement, overbooking (sequential and parallel), server-side fare, past and non-running dates, inactive trains, seat rollback when saving fails, PNR lookup, cancellation restoring seats, double cancellation (parallel), passenger chart order, admin stats, date utilities and PNR format; booking-page availability (one call, seats per class, non-running day, inactive train), station names and their cache header, the `Server-Timing` header; cache HIT/MISS, no stale seats after booking/cancel/train edit (search and booking-page availability), app working with Redis missing or failing; AI search field validation, AI answer caching, missing API key (503), invalid model output (502) and the rate limit (429).
 
-**Postman:** import `docs/Patrigamini.postman_collection.json`. Requests save the created train id and PNR into collection variables, so run the collection in order (or `npx newman run docs/Patrigamini.postman_collection.json`). It has 46 requests and 59 assertions. Run `npm run seed` first: the Auth folder logs in the demo user and the admin, and Postman keeps both cookies for the rest of the run.
+**Postman:** import `docs/Patrigamini.postman_collection.json`. Requests save the created train id and PNR into collection variables, so run the collection in order (or `npx newman run docs/Patrigamini.postman_collection.json`). It has 64 requests and 86 assertions. Run `npm run seed` first: the Auth folder logs in the demo user and the admin, and Postman keeps both cookies for the rest of the run.
 
 **Manual end-to-end:** every flow below was checked in the browser, and every page was screenshotted at 390px (phone), 768px (tablet) and 1280px (desktop) with no horizontal scrolling:
 search → Book redirects to login → wrong password → login returns to the booking form → book (1–6 passengers, validation) → confirmation → PNR lookup → cancel → My bookings → register a new account (duplicate email rejected) → that account can't see the first user's PNR and is sent to the admin login at `/admin` → passenger account rejected by the admin login → admin login → dashboard → create/edit/delete train (duplicate number and source = destination rejected) → delete blocked by upcoming booking → passenger chart (shows who booked) → admin logout keeps the passenger signed in → `?next=//evil.example.com` is ignored → unknown URL shows 404 page.
@@ -536,7 +557,7 @@ search → Book redirects to login → wrong password → login returns to the b
 | ![Passenger login](docs/screenshots/16-user-login.png) | ![Register](docs/screenshots/17-register.png) |
 | ![My bookings](docs/screenshots/18-my-bookings.png) | ![Admin login](docs/screenshots/19-admin-login.png) |
 | ![Mobile admin portal](docs/screenshots/20-mobile-admin.png) | ![Journey planner](docs/screenshots/21-journey-planner.png) |
-| ![Booked journey](docs/screenshots/22-journey-booked.png) | |
+| ![Booked journey](docs/screenshots/22-journey-booked.png) | ![Stops editor](docs/screenshots/23-admin-stops-editor.png) |
 
 
 
@@ -547,6 +568,7 @@ search → Book redirects to login → wrong password → login returns to the b
 - **No password reset, email verification or account settings** yet; admins can only be added through the seed script.
 - **No waitlist, RAC or payments.** A sold-out class simply cannot be booked.
 - **A journey is cancelled as a whole:** dropping one of its trains is not possible, and changing a journey means cancelling it and booking again.
+- **Changing a train's stations** is checked against upcoming bookings just before it is saved. A booking made in that instant could still refer to the old route, so change a route when the train is deactivated.
 - **Seats are counted, not assigned:** no coach/berth numbers or berth preferences.
 - **Changing a class's total seats** affects only dates with no bookings yet. Existing seat counters keep their numbers.
 - **Cancellation** refunds all passengers at once; there are no partial cancellations or cancellation charges.

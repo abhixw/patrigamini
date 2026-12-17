@@ -1229,6 +1229,56 @@ legend {
   margin-top: 1.75rem;
 }
 
+.spaced-top {
+  margin-top: var(--space-4);
+}
+
+/* Admin: the stops of a train, one block per stop along a line. */
+.stops-editor {
+  list-style: none;
+  margin: var(--space-4) 0 0;
+  padding: 0 0 0 var(--space-5);
+  border-left: 2px dashed var(--color-border);
+}
+
+.stop-heading {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 2.25rem;
+}
+
+.stop-heading::before {
+  content: '';
+  position: absolute;
+  left: calc(-1 * var(--space-5) - 7px);
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--color-primary);
+  border-radius: 50%;
+  background: var(--color-surface);
+}
+
+.stop-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.stop-fields .stop-station {
+  grid-column: span 2;
+}
+
+.stop-fares {
+  margin-top: var(--space-3);
+}
+
+.stop-insert {
+  margin: var(--space-3) 0;
+}
+
 .form-actions {
   display: flex;
   gap: var(--space-3);
@@ -1973,6 +2023,28 @@ tr:last-child td {
 
   .repeat-row {
     grid-template-columns: 1fr 1fr;
+  }
+
+  .stop-fields {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .stop-fares {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .stops-editor {
+    padding-left: var(--space-4);
+  }
+
+  .stop-heading::before {
+    left: calc(-1 * var(--space-4) - 7px);
+  }
+
+  .stop-fields input,
+  .stop-fields select {
+    padding-left: var(--space-2);
+    padding-right: var(--space-2);
   }
 
   .repeat-row .field:first-child {
