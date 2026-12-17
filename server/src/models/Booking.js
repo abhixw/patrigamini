@@ -1,0 +1,60 @@
+const mongoose = require('mongoose');
+
+const passengerSchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      required: [true, 'Passenger name is required'],
+      trim: true,
+      maxlength: [50, 'Passenger name cannot exceed 50 characters'],
+    },
+    age: {
+      type: Number,
+      required: [true, 'Passenger age is required'],
+      min: [1, 'Age must be at least 1'],
+      max: [120, 'Age cannot exceed 120'],
+      validate: { validator: Number.isInteger, message: 'Age must be a whole number' },
+    },
+    gender: {
+      type: String,
+      required: [true, 'Passenger gender is required'],
+      enum: { values: ['Male', 'Female', 'Other'], message: 'Gender must be Male, Female or Other' },
+    },
+  },
+  { _id: false }
+);
+
+const bookingSchema = new mongoose.Schema(
+  {
+    pnr: {
+      type: String,
+      required: true,
+      unique: true,
+      match: [/^\d{10}$/, 'PNR must be exactly 10 digits'],
+    },
+    train: { type: mongoose.Schema.Types.ObjectId, ref: 'Train', required: true },
+    journeyDate: { type: Date, required: true },
+    classType: { type: String, enum: ['SL', '3A', '2A'], required: true },
+    passengers: {
+      type: [passengerSchema],
+      validate: {
+        validator: (list) => list.length >= 1 && list.length <= 6,
+        message: 'A booking must have 1 to 6 passengers',
+      },
+    },
+    totalFare: { type: Number, required: true, min: 0 },
+    status: { type: String, enum: ['CONFIRMED', 'CANCELLED'], default: 'CONFIRMED' },
+    contactPhone: {
+      type: String,
+      required: [true, 'Contact phone is required'],
+      match: [/^\d{10}$/, 'Contact phone must be exactly 10 digits'],
+    },
+    cancelledAt: { type: Date },
+  },
+  { timestamps: true }
+);
+
+// Speeds up the passenger chart and the "does this train have upcoming bookings" check.
+bookingSchema.index({ train: 1, journeyDate: 1 });
+
+module.exports = mongoose.model('Booking', bookingSchema);
