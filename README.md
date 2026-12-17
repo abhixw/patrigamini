@@ -92,7 +92,7 @@ Try **Delhi → Mumbai**, or **Bengaluru → Udaipur** for journeys with changes
 
 ```bash
 cd server
-npm test                        # 316 tests, no database needed
+npm test                        # 318 tests, no database needed
 npm run concurrency             # 10 bookings at once for 2 seats (API must be running)
 npm run concurrency:journeys    # 30 journeys at once for 5 seats (API must be running)
 ```
@@ -109,13 +109,14 @@ npm run concurrency:journeys    # 30 journeys at once for 5 seats (API must be r
 
 ## AI development experience
 
-I used **Code0** for the server setup and the error handling, and tried it on one large task:
+I used **Code0** for the server setup, the error handling and its tests, and tried it on one large task:
 
 | # | Activity | How Code0 helped | What I verified and changed | Outcome |
 |---|---|---|---|---|
 | 1 | Express and MongoDB setup | Generated `package.json`, `db.js`, `app.js` and `server.js` | Found that dotenv was never loaded, a stray export, and a `process.exit` in `db.js`; fixed them by hand | `/api/health` returns 200 |
 | 2 | Central error handling | Wrote the central error handling; its second try was correct, after I rejected a diff that would have crashed the server | Stopped it leaking internal messages on 500 errors, added malformed-JSON handling, checked 404, 400 and 200 with curl | One error format across the API |
 | 3 | Building all remaining features in one request | It did not: it ran for about 2h45m without changing a file | Checked the files and git log, then stopped it | Learned to give it small, specific tasks |
+| 4 | Tests for error handling | Wrote `errorHandler.test.js`: an unknown URL returns 404 and malformed JSON returns 400 | It had also removed almost every route from `app.js`, while [its summary](docs/screenshots/24-code0-error-tests.png) reported only its own 2 passing tests. The full test suite showed 115 failures, so the tests were kept and `app.js` was restored | All 318 tests pass |
 
 **Other AI tool:** I used Claude Code to build and test the remaining features: booking, login, admin portal, caching, AI search and the journey planner.
 

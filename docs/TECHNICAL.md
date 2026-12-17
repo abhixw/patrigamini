@@ -450,7 +450,7 @@ To try it: search **Delhi → Mumbai** for a Saturday (the daily Rajdhani and th
 
 ```bash
 cd server
-npm test                 # 316 tests: in-memory MongoDB, fake Redis, mocked AI model (no real services, no API cost)
+npm test                 # 318 tests: in-memory MongoDB, fake Redis, mocked AI model (no real services, no API cost)
 npm run concurrency      # needs the API running; proves no overbooking (uses a temporary signed-in user)
 npm run concurrency:journeys  # needs the API running and a replica set; journeys are all or nothing, with timings
 npm run bench            # needs the API running; p50/p95/p99 latency per operation + throughput
