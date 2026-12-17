@@ -10,7 +10,8 @@
     "seed": "node seed.js",
     "migrate": "node scripts/migrate.js",
     "concurrency": "node scripts/concurrencyTest.js",
-    "bench": "node scripts/benchmark.js"
+    "bench": "node scripts/benchmark.js",
+    "bench:routes": "node --expose-gc scripts/benchmarkRoutes.js"
   },
   "keywords": [],
   "author": "",
