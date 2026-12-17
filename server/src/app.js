@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const morgan = require('morgan');
 
+const trainRoutes = require('./routes/trainRoutes');
 const notFound = require('./middleware/notFound');
 const errorHandler = require('./middleware/errorHandler');
 
@@ -15,6 +16,8 @@ app.use(morgan('dev'));
 app.get('/api/health', (req, res) => {
   res.json({ success: true, data: { status: 'ok' } });
 });
+
+app.use('/api/trains', trainRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
