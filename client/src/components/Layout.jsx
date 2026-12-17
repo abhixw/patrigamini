@@ -99,7 +99,7 @@ export default function Layout() {
         <div className="container footer-inner">
           <div>
             <div className="footer-brand">Patrigamini</div>
-            <div className="footer-note">A MERN train reservation demo</div>
+            <div className="footer-note">A low-latency train reservation platform</div>
           </div>
           <nav className="footer-links" aria-label="Footer">
             <Link to="/">Search trains</Link>

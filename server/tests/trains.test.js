@@ -1,6 +1,7 @@
 const request = require('supertest');
 const app = require('../src/app');
 const Booking = require('../src/models/Booking');
+const SeatInventory = require('../src/models/SeatInventory');
 const {
   trainData,
   createTestTrain,
@@ -160,5 +161,70 @@ describe('Train API', () => {
 
       expect(res.status).toBe(409);
     });
+  });
+
+  describe('GET /api/trains/:id/availability', () => {
+    it('returns the train with seats left on that date, in one call', async () => {
+      const train = await createTestTrain(); // SL has 5 seats
+      const date = nextRunningDate(train);
+      await Booking.create({
+        pnr: '1234567890',
+        user: (await createUser())._id,
+        train: train._id,
+        journeyDate: toJourneyDate(date),
+        classType: 'SL',
+        passengers: [{ name: 'A', age: 30, gender: 'Male' }],
+        totalFare: 300,
+        contactPhone: '9876543210',
+      });
+      await SeatInventory.create({ train: train._id, journeyDate: toJourneyDate(date), classType: 'SL', availableSeats: 4 });
+
+      const res = await request(app).get(`/api/trains/${train._id}/availability?date=${date}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.name).toBe('Test Express');
+      const seats = Object.fromEntries(res.body.data.classes.map((c) => [c.type, c.availableSeats]));
+      expect(seats).toEqual({ SL: 4, '3A': 3 }); // 3A has no counter yet: all seats free
+    });
+
+    it('returns 400 on a day the train does not run, 404 for an inactive train', async () => {
+      const train = await createTestTrain();
+      const inactive = await createTestTrain({ trainNumber: '54321', isActive: false });
+
+      const notRunning = await request(app).get(
+        `/api/trains/${train._id}/availability?date=${nextNonRunningDate(train)}`
+      );
+      const gone = await request(app).get(
+        `/api/trains/${inactive._id}/availability?date=${nextRunningDate(inactive)}`
+      );
+
+      expect(notRunning.status).toBe(400);
+      expect(gone.status).toBe(404);
+    });
+
+    it('returns 400 for a past date', async () => {
+      const train = await createTestTrain();
+      const res = await request(app).get(`/api/trains/${train._id}/availability?date=2020-01-01`);
+      expect(res.status).toBe(400);
+    });
+  });
+
+  describe('GET /api/trains/stations', () => {
+    it('returns the distinct stations of active trains, sorted, cacheable by the browser', async () => {
+      await createTestTrain();
+      await createTestTrain({ trainNumber: '22222', source: 'Jaipur', destination: 'Delhi' });
+      await createTestTrain({ trainNumber: '33333', source: 'Agra', destination: 'Pune', isActive: false });
+
+      const res = await request(app).get('/api/trains/stations');
+
+      expect(res.status).toBe(200);
+      expect(res.body.data).toEqual(['Delhi', 'Jaipur', 'Mumbai']);
+      expect(res.headers['cache-control']).toBe('public, max-age=300');
+    });
+  });
+
+  it('reports the server time of every response in a Server-Timing header', async () => {
+    const res = await request(app).get('/api/health');
+    expect(res.headers['server-timing']).toMatch(/^app;desc="Patrigamini API";dur=\d+\.\d{2}$/);
   });
 });

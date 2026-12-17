@@ -25,6 +25,11 @@ const POPULAR_ROUTES = [
 
 const FEATURES = [
   {
+    title: 'Built for low latency',
+    text: 'Searches are answered from an in-memory cache and the booking page loads before you click. Every result shows how fast it came back.',
+    icon: 'M13 2L4 14h7l-1 8 9-12h-7l1-8z',
+  },
+  {
     title: 'Live seat availability',
     text: 'See the seats left in every class before you book, updated with every booking.',
     icon: 'M3 12h4l3 8 4-16 3 8h4',
@@ -64,9 +69,12 @@ export default function Home() {
     <>
       <section className="hero-panel">
         <div className="hero-copy">
-          <span className="eyebrow">Book up to 120 days ahead</span>
+          <span className="eyebrow">Low-latency train booking</span>
           <h1>Book your train journey</h1>
-          <p>Search trains between cities, check seat availability and book in seconds.</p>
+          <p>
+            Live seat availability in milliseconds. Search, book and manage your trips on a platform
+            built for speed.
+          </p>
         </div>
         <AiSearch
           onComplete={(result, q) => navigate(resultsUrl({ ...result, q }))}
@@ -108,7 +116,16 @@ export default function Home() {
         {FEATURES.map((f) => (
           <div key={f.title} className="feature">
             <span className="feature-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <svg
+                viewBox="0 0 24 24"
+                width="22"
+                height="22"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
                 <path d={f.icon} />
               </svg>
             </span>

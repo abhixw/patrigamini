@@ -1,6 +1,6 @@
 # Patrigamini
 
-A train reservation system built with the MERN stack (MongoDB, Express, React, Node.js).
+**Patrigamini is a low-latency train reservation platform**, built with the MERN stack (MongoDB, Express, React, Node.js). Searches are answered from memory in under a millisecond of server time, the booking page loads before you click, and a confirmed ticket is written to disk in one flush instead of three. Every claim below is measured, and you can re-run the measurements yourself (`npm run bench`).
 
 Passengers search trains between cities (with a form, or by describing the trip in plain English to an AI search), see live seat availability, create an account, book tickets for up to 6 people, and check or cancel their own bookings. Admins use a **separate admin portal** (its own login page, layout and session) to manage trains, view passenger charts and see booking statistics.
 
@@ -8,6 +8,32 @@ The core problem it solves is **booking seats safely when many people book at on
 
 ![Search results](docs/screenshots/02-search-results.png)
 
+
+## Low latency, measured
+
+Latency is treated as a feature: each optimisation below removed a measured cost, and the benchmark that measured it is part of the repo.
+
+| Operation | Before | After | What changed |
+|-----------|-------:|------:|--------------|
+| Create a booking (p50 / p95) | 31.6 / 37.9 ms | **14.0 / 17.5 ms** | One disk flush per booking instead of three (see below) |
+| Booking page data | 0.60 ms, 2 requests in a row | **0.15 ms, 1 request** | New `/availability` endpoint; prefetched on hover, so usually **0 requests** after the click |
+| Station suggestions | 0.54 ms, 4,317 bytes | **0.16 ms, 73 bytes** | Cached station list instead of the full train list; fetched once per visit, browser-cacheable |
+| Route search on 50,000 trains | 32.9 ms (scans every train) | **0.55 ms** (reads 167) | Case-insensitive index (collation) instead of a `/^delhi$/i` regex |
+| First page load, main JavaScript | 115.5 KB gzipped | **94.0 KB gzipped (−19%)** | Replaced axios with `fetch`; admin portal split into its own download |
+| Search, served from cache | 0.27 ms | 0.28 ms | Already optimal (Redis); unchanged |
+| Cached search under load | ~12,800 req/s | ~12,800 req/s | 50 concurrent clients, p50 3.2 ms; unchanged |
+
+*How it was measured:* `npm run bench` against the API in production mode, 300 measured requests per operation after 20 warm-up requests, old and new versions run alternately three times on the same machine (MacBook, Node 26, local MongoDB 7 and Redis); the table shows the medians. These are **server-side** numbers over localhost: over the internet, add the network round trip, which is exactly the delay that prefetching hides on the booking page. The 50,000-train comparison was run on a throwaway database with the same query.
+
+**What makes it fast**
+
+- **Cache first.** Searches, booking-page availability, station names, admin stats and AI answers are served from Redis. Every write bumps a version number, so a cached answer is never stale (tests prove it), and nothing has to be deleted.
+- **One disk flush per booking.** A durable MongoDB write waits for the journal to reach the disk (about 9 ms here). The journal is a single ordered log, so when the *last* write of a request is flushed, every earlier write is flushed with it. The seat reservation therefore doesn't wait; the booking insert does. Before the passenger sees "confirmed", everything is on disk, exactly as before; it just takes one flush instead of three. The seat counter is created only when it is missing, saving a round trip on every other booking.
+- **No waterfalls.** The booking page needs one request, not two in a row, and its two database reads run in parallel.
+- **Work before the click.** Pointing at (or focusing, or touching) a **Book** button starts loading that page's data, so the page usually opens with nothing left to fetch.
+- **Indexes that match the queries.** Station names match case-insensitively through a collation index, so search time depends on the number of matching trains, not on the size of the network.
+- **Less to download.** No HTTP library (the browser's `fetch`), the admin portal is a separate file passengers never download, system fonts (no web-font requests), and in production one Express server delivers the app gzipped, with hashed files cached for a year.
+- **Measured in the product.** Every API response carries a `Server-Timing` header (visible in DevTools), and the results page shows the real round trip of each search, for example *"Found in 2.3 ms"*, with the server's share in the tooltip.
 
 ## AI-assisted development
 
@@ -24,6 +50,7 @@ implement the remaining features. I reviewed, tested and verified all of it myse
 | 5 | Debugging: server crash on start | Me + Claude Code | EADDRINUSE on port 5000. lsof showed macOS AirPlay Receiver (ControlCenter) owns it. | Moved the API to 5050 in .env, .env.example and server.js. |
 | 6 | AI search + Redis caching | Claude Code | Added natural-language search (Groq API, gpt-oss-120b) and a Redis cache layer with version-based invalidation and a rate limit. | 50 Jest tests (fake Redis + mocked model); tried real sentences against Groq (aliases like Bombay/Calcutta, relative dates, a prompt-injection attempt); removed the cache invalidation to confirm the stale-data tests fail; checked X-Cache HIT/MISS on the live server. |
 | 7 | Authentication + separate admin/user portals | Claude Code | Added register/login with bcrypt and JWT in httpOnly cookies, a separate cookie and login page per portal, role checks on every protected route, and booking ownership. | 68 Jest tests (including 18 auth tests); removed the ownership filter to confirm a test fails; Postman run with both sessions (44 requests, 53 assertions); browser run of both portals, including an open-redirect attempt. |
+| 8 | Low-latency work | Claude Code | Wrote a benchmark first, found that a booking spent ~27 of its 32 ms waiting for three disk flushes, then cut flushes, round trips, payload and bundle size (table above). | Ran old and new versions alternately three times and reported medians, including the numbers that did not improve; checked the search plan with `explain()` (IXSCAN); 74 Jest tests plus new cache-staleness and endpoint tests; confirmed in the browser that the booking page makes no request after a hovered click. |
 
 **What I learned:** AI tools are fast at boilerplate but confidently produce broken code;
 every change needed review, and tests were the only reliable way to know it worked.
@@ -59,15 +86,16 @@ every change needed review, and tests were the only reliable way to know it work
 - Validation at two layers: express-validator on requests, Mongoose on the data
 - Redis cache for search results, admin stats and AI answers, invalidated on every write; the app keeps working if Redis is down
 - Redis rate limit on the AI endpoint (10 requests per minute per client)
-- 68 automated tests (Jest, Supertest, in-memory MongoDB, fake Redis, mocked AI model) and a concurrency script
-- Postman collection with 44 requests and 53 assertions, run as both a user and an admin
+- Low latency by design and by measurement: one disk flush per booking, single-request pages with prefetch, collation indexes, gzip, `Server-Timing` on every response, and a repeatable benchmark (`npm run bench`)
+- 74 automated tests (Jest, Supertest, in-memory MongoDB, fake Redis, mocked AI model), a concurrency script and a latency benchmark
+- Postman collection with 46 requests and 59 assertions, run as both a user and an admin
 
 ## Tech stack
 
 | Layer | Technology |
 |-------|------------|
-| Frontend | React 19, React Router 7, Axios, Vite, plain CSS (CSS variables) |
-| Backend | Node.js, Express 4, express-validator, Morgan, CORS, cookie-parser |
+| Frontend | React 19, React Router 7, Vite, `fetch` (no HTTP library), plain CSS (CSS variables), system fonts |
+| Backend | Node.js, Express 4, express-validator, Morgan, CORS, cookie-parser, compression |
 | Auth | jsonwebtoken (JWT, HS256), bcryptjs |
 | Database | MongoDB with Mongoose 8 |
 | Cache | Redis (ioredis) |
@@ -80,7 +108,7 @@ every change needed review, and tests were the only reliable way to know it work
 flowchart LR
     subgraph Client["React client (Vite, :5173)"]
         Pages --> Hooks["useAsync hook"]
-        Pages --> API["api/ (axios + interceptor)"]
+        Pages --> API["api/ (fetch client, prefetch)"]
         Pages --> AuthCtx["AuthContext + route guards"]
     end
     API -- "/api/* (Vite proxy) + session cookies" --> Routes
@@ -122,19 +150,19 @@ server/
     services/      trainService, bookingService, adminService, aiSearchService, llm, authService
     routes/        trainRoutes, bookingRoutes, adminRoutes, aiRoutes, authRoutes
     middleware/    auth, errorHandler, notFound, validate, rateLimit
-    utils/         ApiError, asyncHandler, auth, cache, dateUtils, generatePnr, regex
+    utils/         ApiError, asyncHandler, auth, cache, dateUtils, generatePnr
   tests/           setup, helpers, auth, trains, bookings, cache, ai, dateUtils
-  scripts/         concurrencyTest.js
+  scripts/         concurrencyTest.js, benchmark.js
   seed.js
 client/
   src/
-    api/           client (axios instance), auth, trains, bookings, admin, ai
+    api/           client (fetch wrapper), auth, trains (with prefetch), bookings, admin, ai
     context/       AuthContext (user + admin sessions)
     hooks/         useAsync, useStations
     components/    Layout (passenger portal), AdminLayout (admin portal), RequireAuth,
                    AuthForm, Field, Loader, ErrorMessage, StatusBadge, ConfirmDialog,
                    AiSearch, SearchForm, TrainCard, ClassAvailability, PassengerForm,
-                   BookingDetails, TrainForm
+                   BookingDetails, TrainForm, ResponseTime
     pages/         Home, SearchResults, BookTicket, BookingConfirmation, PnrStatus,
                    MyBookings, Login, Register, NotFound,
                    admin/{AdminLogin, Dashboard, TrainList, TrainEditor, PassengerChart}
@@ -170,6 +198,8 @@ All responses are `{ success: true, data }` or `{ success: false, error: { messa
 | GET | `/api/admin/auth/me` | Public | Current admin, or `null` | |
 | GET | `/api/trains?source=&destination=` | Public | List trains (optional case-insensitive filters) | 400 |
 | GET | `/api/trains/search?from=&to=&date=` | Public | Trains running that day, with seats left | 400 (bad/past date, >120 days) |
+| GET | `/api/trains/stations` | Public | Station names for suggestions (cached, browser-cacheable for 5 min) | |
+| GET | `/api/trains/:id/availability?date=` | Public | One train with seats left on that date (everything the booking page needs) | 400 (bad date, train doesn't run that day), 404 |
 | GET | `/api/trains/:id` | Public | Get one train | 400 invalid id, 404 |
 | POST | `/api/trains` | Admin | Create train | 400 validation, 409 duplicate number |
 | PUT | `/api/trains/:id` | Admin | Update train (partial) | 400, 404, 409 |
@@ -182,7 +212,7 @@ All responses are `{ success: true, data }` or `{ success: false, error: { messa
 | GET | `/api/admin/stats` | Admin | Dashboard statistics | |
 | POST | `/api/ai/search` | Public | `{ "query": "..." }` → validated `{ from, to, date, passengers, classType, missing, complete }` | 400, 429 rate limit, 502/503 AI unavailable |
 
-Search, stats and AI search responses carry an `X-Cache: HIT | MISS | OFF` header showing whether Redis answered.
+Search, availability, stats and AI search responses carry an `X-Cache: HIT | MISS | OFF` header showing whether Redis answered. Every response carries `Server-Timing: app;dur=<ms>` with the server's processing time.
 
 Example booking request:
 
@@ -342,19 +372,27 @@ npm run dev
 
 Open **http://localhost:5173**. The Vite dev server proxies `/api` to the backend, so no CORS setup is needed.
 
+**Production mode** (one server, gzip, long-lived caching of the built files):
+
+```bash
+cd client && npm run build
+cd ../server && NODE_ENV=production npm start     # app and API on http://localhost:5050
+```
+
 To try it: search **Delhi → Mumbai** for a Saturday (the daily Rajdhani and the Tue/Thu/Sat Garib Rath both appear), or for a Friday (only the Rajdhani appears). Clicking **Book** asks you to log in (use the demo account or register), then returns you to the booking form. The admin portal is linked in the footer, or open `/admin`.
 
 ## Testing
 
 ```bash
 cd server
-npm test                 # 68 tests: in-memory MongoDB, fake Redis, mocked AI model (no real services, no API cost)
+npm test                 # 74 tests: in-memory MongoDB, fake Redis, mocked AI model (no real services, no API cost)
 npm run concurrency      # needs the API running; proves no overbooking (uses a temporary signed-in user)
+npm run bench            # needs the API running; p50/p95/p99 latency per operation + throughput
 ```
 
-What the tests cover: registration (role can't be set by the client, duplicate email, weak password, hash never returned), login on each portal (generic 401, portals kept apart, rate limit), `/me`, logout, tampered and deleted-account tokens, 401/403 on protected routes, booking ownership (another user's PNR → 404, can't cancel it, admin can see it, owner taken from the session), My bookings; train CRUD and validation (400/404/409), validators running on update, weekday-aware search, seat decrement, overbooking (sequential and parallel), server-side fare, past and non-running dates, inactive trains, seat rollback when saving fails, PNR lookup, cancellation restoring seats, double cancellation (parallel), passenger chart order, admin stats, date utilities and PNR format; cache HIT/MISS, no stale seats after booking/cancel/train edit, app working with Redis missing or failing; AI search field validation, AI answer caching, missing API key (503), invalid model output (502) and the rate limit (429).
+What the tests cover: registration (role can't be set by the client, duplicate email, weak password, hash never returned), login on each portal (generic 401, portals kept apart, rate limit), `/me`, logout, tampered and deleted-account tokens, 401/403 on protected routes, booking ownership (another user's PNR → 404, can't cancel it, admin can see it, owner taken from the session), My bookings; train CRUD and validation (400/404/409), validators running on update, weekday-aware search, seat decrement, overbooking (sequential and parallel), server-side fare, past and non-running dates, inactive trains, seat rollback when saving fails, PNR lookup, cancellation restoring seats, double cancellation (parallel), passenger chart order, admin stats, date utilities and PNR format; booking-page availability (one call, seats per class, non-running day, inactive train), station names and their cache header, the `Server-Timing` header; cache HIT/MISS, no stale seats after booking/cancel/train edit (search and booking-page availability), app working with Redis missing or failing; AI search field validation, AI answer caching, missing API key (503), invalid model output (502) and the rate limit (429).
 
-**Postman:** import `docs/Patrigamini.postman_collection.json`. Requests save the created train id and PNR into collection variables, so run the collection in order (or `npx newman run docs/Patrigamini.postman_collection.json`). It has 44 requests and 53 assertions. Run `npm run seed` first: the Auth folder logs in the demo user and the admin, and Postman keeps both cookies for the rest of the run.
+**Postman:** import `docs/Patrigamini.postman_collection.json`. Requests save the created train id and PNR into collection variables, so run the collection in order (or `npx newman run docs/Patrigamini.postman_collection.json`). It has 46 requests and 59 assertions. Run `npm run seed` first: the Auth folder logs in the demo user and the admin, and Postman keeps both cookies for the rest of the run.
 
 **Manual end-to-end:** every flow below was checked in the browser, and every page was screenshotted at 390px (phone), 768px (tablet) and 1280px (desktop) with no horizontal scrolling:
 search → Book redirects to login → wrong password → login returns to the booking form → book (1–6 passengers, validation) → confirmation → PNR lookup → cancel → My bookings → register a new account (duplicate email rejected) → that account can't see the first user's PNR and is sent to the admin login at `/admin` → passenger account rejected by the admin login → admin login → dashboard → create/edit/delete train (duplicate number and source = destination rejected) → delete blocked by upcoming booking → passenger chart (shows who booked) → admin logout keeps the passenger signed in → `?next=//evil.example.com` is ignored → unknown URL shows 404 page.
@@ -386,4 +424,5 @@ search → Book redirects to login → wrong password → login returns to the b
 - **Changing a class's total seats** affects only dates with no bookings yet. Existing seat counters keep their numbers.
 - **Cancellation** refunds all passengers at once; there are no partial cancellations or cancellation charges.
 - No transactions: the seat rollback is a compensating update. With a MongoDB replica set this could use a transaction instead.
+- **Benchmark scope:** the latency figures are from one machine over localhost. A production claim should be re-measured on the deployed servers, from the users' regions, where network round trips dominate.
 - AI search understands one journey per request (no return trips or multi-city), and the rate limit is per IP, so users behind one network share it.

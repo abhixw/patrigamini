@@ -12,6 +12,20 @@ const searchTrains = asyncHandler(async (req, res) => {
   res.json({ success: true, data: trains });
 });
 
+// Station names for the search form's suggestions: a few hundred bytes instead of the whole
+// train list. Public and rarely changing, so the browser may reuse it for 5 minutes.
+const getStations = asyncHandler(async (req, res) => {
+  const stations = await trainService.getStationNames();
+  res.set('Cache-Control', 'public, max-age=300');
+  res.json({ success: true, data: stations });
+});
+
+const getAvailability = asyncHandler(async (req, res) => {
+  const { train, cacheStatus } = await trainService.getAvailability(req.params.id, req.query.date);
+  res.set('X-Cache', cacheStatus);
+  res.json({ success: true, data: train });
+});
+
 const getTrain = asyncHandler(async (req, res) => {
   const train = await trainService.getTrainById(req.params.id);
   res.json({ success: true, data: train });
@@ -32,4 +46,13 @@ const deleteTrain = asyncHandler(async (req, res) => {
   res.json({ success: true, data: { id: train._id } });
 });
 
-module.exports = { listTrains, searchTrains, getTrain, createTrain, updateTrain, deleteTrain };
+module.exports = {
+  listTrains,
+  searchTrains,
+  getStations,
+  getAvailability,
+  getTrain,
+  createTrain,
+  updateTrain,
+  deleteTrain,
+};

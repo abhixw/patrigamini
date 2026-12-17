@@ -5,25 +5,20 @@ import Field from '../components/Field';
 import Loader from '../components/Loader';
 import ErrorMessage from '../components/ErrorMessage';
 import useAsync from '../hooks/useAsync';
-import { getTrain, searchTrains } from '../api/trains';
+import { forgetAvailability, getAvailability } from '../api/trains';
 import { createBooking } from '../api/bookings';
 import { CLASS_LABELS, fieldErrorsFromApi, formatFare, toPhoneDigits } from '../utils/format';
 import { formatJourneyDate } from '../utils/date';
 
 const MAX_PASSENGERS = 6;
 
-// Loads the train and the seats left in the chosen class on the chosen date.
+// Loads the train and the seats left in the chosen class on the chosen date: one request,
+// usually already prefetched when the "Book" button was pointed at (see api/trains).
 const loadJourney = async (trainId, date, classType) => {
-  const train = await getTrain(trainId);
+  const train = await getAvailability(trainId, date);
   const trainClass = train.classes.find((c) => c.type === classType);
   if (!trainClass) throw new Error(`This train has no ${classType} class.`);
-
-  const results = await searchTrains({ from: train.source, to: train.destination, date });
-  const match = results.find((t) => t._id === train._id);
-  if (!match) throw new Error('This train does not run on the selected date.');
-
-  const { availableSeats } = match.classes.find((c) => c.type === classType);
-  return { train, fare: trainClass.fare, availableSeats };
+  return { train, fare: trainClass.fare, availableSeats: trainClass.availableSeats };
 };
 
 export default function BookTicket() {
@@ -35,10 +30,12 @@ export default function BookTicket() {
   // From AI search: start with that many passenger rows (1-6).
   const initialRows = Math.min(Math.max(Number(params.get('passengers')) || 1, 1), MAX_PASSENGERS);
 
-  const { data: journey, error, loading, reload } = useAsync(
-    () => loadJourney(trainId, date, classType),
-    [trainId, date, classType]
-  );
+  const {
+    data: journey,
+    error,
+    loading,
+    reload,
+  } = useAsync(() => loadJourney(trainId, date, classType), [trainId, date, classType]);
 
   // Each row gets a stable key, so removing a row doesn't shift the typed values around.
   const nextKey = useRef(1);
@@ -50,9 +47,7 @@ export default function BookTicket() {
   const [submitting, setSubmitting] = useState(false);
 
   if (!date || !classType) {
-    return (
-      <ErrorMessage error="Journey details are missing. Please start from the search page." />
-    );
+    return <ErrorMessage error="Journey details are missing. Please start from the search page." />;
   }
   if (loading) return <Loader text="Loading journey details..." />;
   if (error) {
@@ -98,11 +93,13 @@ export default function BookTicket() {
           gender: p.gender,
         })),
       });
+      forgetAvailability(trainId, date); // seat counts changed
       navigate(`/booking/${booking.pnr}`, { state: { justBooked: true } });
     } catch (err) {
       setSubmitting(false);
       if (err.status === 409) {
         setSubmitError('Seats just sold out, please choose another class or date.');
+        forgetAvailability(trainId, date);
         reload(); // refresh the seat count shown above
       } else {
         setFieldErrors(fieldErrorsFromApi(err.details));
@@ -194,7 +191,9 @@ export default function BookTicket() {
               {submitting ? 'Booking...' : 'Confirm booking'}
             </button>
           </div>
-          <p className="meta">The final fare is calculated by the server when the booking is made.</p>
+          <p className="meta">
+            The final fare is calculated by the server when the booking is made.
+          </p>
         </form>
       )}
     </>

@@ -8,13 +8,15 @@
     "start": "node src/server.js",
     "test": "jest --runInBand",
     "seed": "node seed.js",
-    "concurrency": "node scripts/concurrencyTest.js"
+    "concurrency": "node scripts/concurrencyTest.js",
+    "bench": "node scripts/benchmark.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
     "bcryptjs": "^3.0.3",
+    "compression": "^1.8.2",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",

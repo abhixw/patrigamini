@@ -2,7 +2,6 @@ const Train = require('../models/Train');
 const SeatInventory = require('../models/SeatInventory');
 const Booking = require('../models/Booking');
 const ApiError = require('../utils/ApiError');
-const { exactMatchInsensitive } = require('../utils/regex');
 const { toJourneyDate, getWeekday, today } = require('../utils/dateUtils');
 const { rememberData, invalidateData } = require('../utils/cache');
 const { CACHE_TTL } = require('../config/constants');
@@ -27,11 +26,13 @@ const pickEditable = (data) =>
     return result;
   }, {});
 
+const { CASE_INSENSITIVE } = Train;
+
 const listTrains = async ({ source, destination } = {}) => {
   const filter = {};
-  if (source) filter.source = exactMatchInsensitive(source);
-  if (destination) filter.destination = exactMatchInsensitive(destination);
-  return Train.find(filter).sort({ trainNumber: 1 });
+  if (source) filter.source = source.trim();
+  if (destination) filter.destination = destination.trim();
+  return Train.find(filter).collation(CASE_INSENSITIVE).sort({ trainNumber: 1 });
 };
 
 const getTrainById = async (id) => {
@@ -79,17 +80,35 @@ const deleteTrain = async (id) => {
   return train;
 };
 
+// Adds the seats left per class to each train, from that date's seat counters.
+const withSeats = (trains, inventories, date) => {
+  const seatsByKey = new Map(
+    inventories.map((inv) => [`${inv.train}_${inv.classType}`, inv.availableSeats])
+  );
+  return trains.map((train) => ({
+    ...train,
+    journeyDate: date,
+    classes: train.classes.map((cls) => ({
+      ...cls,
+      // No counter yet means nobody has booked this class on this date: all seats are free.
+      availableSeats: seatsByKey.get(`${train._id}_${cls.type}`) ?? cls.totalSeats,
+    })),
+  }));
+};
+
 // Trains from -> to that run on the date's weekday, with seats left per class.
 // The query params are already validated by searchTrainRules.
 const findTrainsWithSeats = async ({ from, to, date }) => {
   const journeyDate = toJourneyDate(date);
 
+  // Exact, case-insensitive station match through the collation index (see the Train model).
   const trains = await Train.find({
-    source: exactMatchInsensitive(from),
-    destination: exactMatchInsensitive(to),
+    source: from.trim(),
+    destination: to.trim(),
     isActive: true,
     runningDays: getWeekday(journeyDate), // matches if the array contains this weekday
   })
+    .collation(CASE_INSENSITIVE)
     .sort({ departureTime: 1 })
     .lean();
 
@@ -101,19 +120,27 @@ const findTrainsWithSeats = async ({ from, to, date }) => {
     journeyDate,
   }).lean();
 
-  const seatsByKey = new Map(
-    inventories.map((inv) => [`${inv.train}_${inv.classType}`, inv.availableSeats])
-  );
+  return withSeats(trains, inventories, date);
+};
 
-  return trains.map((train) => ({
-    ...train,
-    journeyDate: date,
-    classes: train.classes.map((cls) => ({
-      ...cls,
-      // No inventory yet means nobody has booked this class on this date: all seats are free.
-      availableSeats: seatsByKey.get(`${train._id}_${cls.type}`) ?? cls.totalSeats,
-    })),
-  }));
+// Everything the booking page needs in ONE request: the train and its seats left on that date.
+// (Before, the page loaded the train and then searched its whole route: two round trips in a row.)
+// The train and the seat counters are read in parallel, and the result is cached like a search.
+const getAvailability = async (id, date) => {
+  const journeyDate = toJourneyDate(date);
+  const { value, status } = await rememberData(`availability:${id}:${date}`, CACHE_TTL.SEARCH, async () => {
+    const [train, inventories] = await Promise.all([
+      Train.findById(id).lean(),
+      SeatInventory.find({ train: id, journeyDate }).lean(),
+    ]);
+    if (!train || !train.isActive) throw new ApiError(404, 'Train not found');
+    const weekday = getWeekday(journeyDate);
+    if (!train.runningDays.includes(weekday)) {
+      throw new ApiError(400, `This train does not run on ${weekday}`);
+    }
+    return withSeats([train], inventories, date)[0];
+  });
+  return { train: value, cacheStatus: status };
 };
 
 // Cached in Redis. The key uses lowercase names so "Delhi" and "DELHI" share one entry.
@@ -140,5 +167,6 @@ const getStationNames = async () => {
 
 module.exports = {
   searchTrains,
+  getAvailability,
   getStationNames,
   listTrains, getTrainById, createTrain, updateTrain, deleteTrain };

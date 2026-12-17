@@ -1014,6 +1014,73 @@
           }
         },
         {
+          "name": "Booking page availability (one call)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has seats per class', () => pm.expect(pm.response.json().data.classes[0]).to.have.property('availableSeats'));",
+                  "pm.test('Reports server time', () => pm.expect(pm.response.headers.get('Server-Timing')).to.match(/dur=/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/trains/{{trainId}}/availability?date={{journeyDate}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trains",
+                "{{trainId}}",
+                "availability"
+              ],
+              "query": [
+                {
+                  "key": "date",
+                  "value": "{{journeyDate}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Station names",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Includes Jaipur', () => pm.expect(pm.response.json().data).to.include('Jaipur'));",
+                  "pm.test('Browser-cacheable', () => pm.expect(pm.response.headers.get('Cache-Control')).to.eql('public, max-age=300'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/trains/stations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "trains",
+                "stations"
+              ]
+            }
+          }
+        },
+        {
           "name": "Search with past date (400)",
           "event": [
             {

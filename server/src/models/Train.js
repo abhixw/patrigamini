@@ -110,6 +110,13 @@ trainSchema.pre('validate', function checkRoute(next) {
   next();
 });
 
+// Case-insensitive matching ("delhi" = "Delhi") that can use an index. Queries must pass the
+// same collation to use it. A /^delhi$/i regex, by contrast, can't use an index efficiently and
+// scans every train, which gets slower as the network grows.
+const CASE_INSENSITIVE = { locale: 'en', strength: 2 };
+trainSchema.index({ source: 1, destination: 1 }, { collation: CASE_INSENSITIVE });
+
+trainSchema.statics.CASE_INSENSITIVE = CASE_INSENSITIVE;
 trainSchema.statics.WEEKDAYS = WEEKDAYS;
 trainSchema.statics.CLASS_TYPES = CLASS_TYPES;
 

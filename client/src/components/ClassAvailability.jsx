@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { CLASS_LABELS, formatFare } from '../utils/format';
+import { prefetchAvailability } from '../api/trains';
 
 const LOW_SEATS = 10;
 
@@ -32,6 +33,10 @@ export default function ClassAvailability({ trainId, date, cls, passengers, pref
         <Link
           className="btn btn-primary btn-small"
           to={`/book/${trainId}?${bookParams}`}
+          // Start loading the booking page's data before the click lands.
+          onPointerEnter={() => prefetchAvailability(trainId, date)}
+          onFocus={() => prefetchAvailability(trainId, date)}
+          onTouchStart={() => prefetchAvailability(trainId, date)}
         >
           Book
         </Link>

@@ -5,6 +5,7 @@ import Loader from '../components/Loader';
 import ErrorMessage from '../components/ErrorMessage';
 import useAsync from '../hooks/useAsync';
 import { searchTrains } from '../api/trains';
+import ResponseTime from '../components/ResponseTime';
 import { formatJourneyDate } from '../utils/date';
 
 export default function SearchResults() {
@@ -19,10 +20,16 @@ export default function SearchResults() {
   const passengers = params.get('passengers') || '';
   const preferredClass = params.get('class') || '';
 
-  const { data: trains, error, loading, reload } = useAsync(
-    () => (hasQuery ? searchTrains({ from, to, date }) : Promise.resolve([])),
-    [from, to, date]
+  const {
+    data: result,
+    error,
+    loading,
+    reload,
+  } = useAsync(
+    () => (hasQuery ? searchTrains({ from, to, date }) : Promise.resolve({ data: [] })),
+    [from, to, date],
   );
+  const trains = result?.data;
 
   const handleSearch = (values) => navigate(`/search?${new URLSearchParams(values)}`);
 
@@ -43,9 +50,12 @@ export default function SearchResults() {
   } else {
     content = (
       <>
-        <p className="meta">
-          {trains.length} train{trains.length > 1 ? 's' : ''} from {from} to {to} on{' '}
-          {formatJourneyDate(date)}
+        <p className="meta results-meta">
+          <span>
+            {trains.length} train{trains.length > 1 ? 's' : ''} from {from} to {to} on{' '}
+            {formatJourneyDate(date)}
+          </span>
+          <ResponseTime totalMs={result.totalMs} serverMs={result.serverMs} />
         </p>
         {trains.map((train) => (
           <TrainCard

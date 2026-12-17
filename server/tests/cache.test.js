@@ -61,6 +61,26 @@ describe('Redis caching', () => {
     expect(slSeats(await search(date))).toBe(5);
   });
 
+  it('never serves stale booking-page availability after a booking', async () => {
+    const train = await createTestTrain(); // SL has 5 seats
+    const date = nextRunningDate(train);
+    const url = `/api/trains/${train._id}/availability?date=${date}`;
+    const sl = (res) => res.body.data.classes.find((c) => c.type === 'SL').availableSeats;
+
+    await request(app).get(url);
+    const cached = await request(app).get(url);
+    expect(cached.headers['x-cache']).toBe('HIT');
+
+    await request(app)
+      .post('/api/bookings')
+      .set('Cookie', user)
+      .send(bookingData(train, { journeyDate: date, passengers: passengers(2) }));
+    const after = await request(app).get(url);
+
+    expect(after.headers['x-cache']).toBe('MISS');
+    expect(sl(after)).toBe(3);
+  });
+
   it('invalidates cached searches when a train is edited', async () => {
     const train = await createTestTrain();
     const date = nextRunningDate(train);

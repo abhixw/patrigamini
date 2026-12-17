@@ -14,7 +14,29 @@ const { BOOKING_WINDOW_DAYS } = require('../config/constants');
 const { invalidateData } = require('../utils/cache');
 
 const MAX_PNR_ATTEMPTS = 3;
+
+// Write concerns. A durable write waits until MongoDB has flushed its journal to disk, which
+// costs one disk sync (~9 ms on a laptop SSD). The journal is ONE ordered log, so when the LAST
+// write of a request is flushed, every earlier write of that request is flushed with it.
+// So intermediate writes don't wait (FAST_WRITE) and only the final write before we reply
+// does (DURABLE_WRITE): one disk sync per booking instead of three, and by the time the
+// client gets its answer, everything is still on disk.
+// ('majority' waits for the journal on any server that has one; spelling out j: true would be
+// rejected by servers without a journal, such as the in-memory test database.)
+const FAST_WRITE = { w: 1, j: false };
+const DURABLE_WRITE = { w: 'majority' };
 const TRAIN_SUMMARY_FIELDS = 'trainNumber name source destination departureTime arrivalTime';
+
+// The same fields as TRAIN_SUMMARY_FIELDS, from a train already in memory.
+const trainSummary = (train) => ({
+  _id: train._id,
+  trainNumber: train.trainNumber,
+  name: train.name,
+  source: train.source,
+  destination: train.destination,
+  departureTime: train.departureTime,
+  arrivalTime: train.arrivalTime,
+});
 
 // Creates the seat counter for this train/date/class if it doesn't exist yet.
 // $setOnInsert only applies when the upsert INSERTS, so an existing counter is never reset.
@@ -23,7 +45,7 @@ const ensureInventory = async (filter, totalSeats) => {
     SeatInventory.updateOne(
       filter,
       { $setOnInsert: { availableSeats: totalSeats } },
-      { upsert: true }
+      { upsert: true, writeConcern: FAST_WRITE }
     );
 
   try {
@@ -41,7 +63,11 @@ const ensureInventory = async (filter, totalSeats) => {
 const saveWithUniquePnr = async (data) => {
   for (let attempt = 1; ; attempt += 1) {
     try {
-      return await Booking.create({ ...data, pnr: generatePnr() });
+      // The last write of the booking: it waits for the disk (see DURABLE_WRITE).
+      const [booking] = await Booking.create([{ ...data, pnr: generatePnr() }], {
+        writeConcern: DURABLE_WRITE,
+      });
+      return booking;
     } catch (err) {
       const pnrCollision = err.code === 11000 && err.keyPattern && err.keyPattern.pnr;
       if (!pnrCollision || attempt >= MAX_PNR_ATTEMPTS) throw err;
@@ -83,18 +109,25 @@ const createBooking = async ({
   const seats = passengers.length;
   const inventoryFilter = { train: train._id, journeyDate: date, classType };
 
-  // 2. Make sure the seat counter exists.
-  await ensureInventory(inventoryFilter, trainClass.totalSeats);
-
-  // 3. Reserve the seats ATOMICALLY. The check (availableSeats >= seats) and the decrement
+  // 2. Reserve the seats ATOMICALLY. The check (availableSeats >= seats) and the decrement
   // happen in ONE database operation, so two requests can never both take the last seat.
   // "Read the count, check it in JS, then save" would let both requests read the same count
   // before either saves, and the train would be overbooked.
-  const reserved = await SeatInventory.findOneAndUpdate(
-    { ...inventoryFilter, availableSeats: { $gte: seats } },
-    { $inc: { availableSeats: -seats } },
-    { new: true }
-  );
+  const reserve = () =>
+    SeatInventory.findOneAndUpdate(
+      { ...inventoryFilter, availableSeats: { $gte: seats } },
+      { $inc: { availableSeats: -seats } },
+      { new: true, writeConcern: FAST_WRITE }
+    );
+
+  let reserved = await reserve();
+  if (!reserved) {
+    // Either nobody has booked this train/date/class yet (no seat counter exists), or it is
+    // full. Create the counter if it's missing and try once more. Doing this only when needed
+    // saves a database round trip on every other booking.
+    await ensureInventory(inventoryFilter, trainClass.totalSeats);
+    reserved = await reserve();
+  }
   if (!reserved) throw new ApiError(409, 'Not enough seats available');
 
   // Seat counts changed, so cached search results and stats are now out of date.
@@ -111,11 +144,16 @@ const createBooking = async ({
       contactPhone,
       totalFare: trainClass.fare * seats,
     });
-    return booking.populate('train', TRAIN_SUMMARY_FIELDS);
+    // The train is already loaded, so attach its summary instead of querying it again.
+    return { ...booking.toJSON(), train: trainSummary(train) };
   } catch (err) {
     // 6. Saving failed after the seats were taken: give them back so they aren't lost.
     // (A standalone MongoDB has no multi-document transactions, so this is done by hand.)
-    await SeatInventory.updateOne(inventoryFilter, { $inc: { availableSeats: seats } });
+    await SeatInventory.updateOne(
+      inventoryFilter,
+      { $inc: { availableSeats: seats } },
+      { writeConcern: DURABLE_WRITE }
+    );
     await invalidateData();
     throw err;
   }
@@ -139,7 +177,7 @@ const cancelBooking = async (pnr, requester) => {
   const cancelled = await Booking.findOneAndUpdate(
     { ...pnrFilter(pnr, requester), status: 'CONFIRMED', journeyDate: { $gte: today() } },
     { $set: { status: 'CANCELLED', cancelledAt: new Date() } },
-    { new: true }
+    { new: true, writeConcern: FAST_WRITE } // made durable by the seat update below
   );
 
   if (!cancelled) {
@@ -152,7 +190,8 @@ const cancelBooking = async (pnr, requester) => {
 
   await SeatInventory.updateOne(
     { train: cancelled.train, journeyDate: cancelled.journeyDate, classType: cancelled.classType },
-    { $inc: { availableSeats: cancelled.passengers.length } }
+    { $inc: { availableSeats: cancelled.passengers.length } },
+    { writeConcern: DURABLE_WRITE } // last write: flushes the cancellation above with it
   );
   await invalidateData();
 

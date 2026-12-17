@@ -82,6 +82,8 @@ const listTrainRules = [
   query('destination').optional().isString().trim().isLength({ max: 50 }),
 ];
 
+const availabilityRules = [...trainIdRule, journeyDateRule(query('date'))];
+
 const searchTrainRules = [
   query('from')
     .exists({ values: 'falsy' }).withMessage('From station is required')
@@ -100,4 +102,5 @@ module.exports = {
   updateTrainRules,
   listTrainRules,
   searchTrainRules,
+  availabilityRules,
 };
