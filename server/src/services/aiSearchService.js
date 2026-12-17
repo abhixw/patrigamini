@@ -7,6 +7,7 @@ const { remember } = require('../utils/cache');
 const { CACHE_TTL, BOOKING_WINDOW_DAYS, MAX_PASSENGERS } = require('../config/constants');
 const {
   today,
+  addDays,
   getWeekday,
   formatJourneyDate,
   toJourneyDate,
@@ -15,6 +16,7 @@ const {
 } = require('../utils/dateUtils');
 
 const CLASS_TYPES = ['SL', '3A', '2A'];
+const CALENDAR_DAYS = 14; // enough for "next Friday" or "Monday after next"
 const OBJECTIVES = ['CHEAPEST', 'FASTEST', 'FEWEST_CHANGES'];
 
 // Model output is never trusted as-is: every field is checked against the same rules as
@@ -88,16 +90,20 @@ const toApiError = (err) => {
 };
 
 // Natural-language query -> validated search fields.
-// Answers are cached in Redis. The key includes today's date (so "tomorrow" is recomputed
+// Answers are cached in Redis. The key includes the calendar (so "tomorrow" is recomputed
 // each day) and the station list (so new stations are picked up).
 const interpretQuery = async (query) => {
   const normalized = query.trim().replace(/\s+/g, ' ');
   const stations = await trainService.getStationNames();
   const todayIso = formatJourneyDate(today());
+  const calendar = Array.from({ length: CALENDAR_DAYS }, (_, i) => {
+    const day = addDays(today(), i);
+    return `${getWeekday(day)} ${formatJourneyDate(day)}`;
+  });
 
   const key = `ai:search:${crypto
     .createHash('sha256')
-    .update(JSON.stringify([normalized.toLowerCase(), todayIso, stations]))
+    .update(JSON.stringify([normalized.toLowerCase(), calendar, stations]))
     .digest('hex')}`;
 
   try {
@@ -106,6 +112,7 @@ const interpretQuery = async (query) => {
         query: normalized,
         todayIso,
         weekday: getWeekday(today()),
+        calendar,
         stations,
       });
       return sanitize(raw, stations);

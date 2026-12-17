@@ -35,12 +35,15 @@ const SEARCH_SCHEMA = {
   additionalProperties: false,
 };
 
-const buildSystemPrompt = ({ todayIso, weekday, stations }) =>
+// calendar: the coming days as "Wed 2026-12-23". Language models are unreliable at working out
+// which date a weekday falls on, so the model looks it up instead of calculating it.
+const buildSystemPrompt = ({ todayIso, weekday, calendar, stations }) =>
   [
     'You convert a traveller\'s request for an Indian railway booking site into search fields.',
     `Today is ${weekday}, ${todayIso} (India time). Resolve relative dates such as "tomorrow",`,
     '"this Saturday", "next Friday" or "on the 25th" to a date on or after today. A bare weekday',
-    'means its first occurrence after today.',
+    'means its first occurrence after today. Look weekdays up in this calendar, never calculate them:',
+    `${calendar.join(', ')}.`,
     `Places served (stations and cities): ${stations.join(', ')}. Use exactly these names; prefer`,
     'the city when the traveller names a city. Map other spellings and old names to them',
     '(Bombay -> Mumbai, Calcutta or Howrah -> Kolkata, New Delhi -> Delhi, Bangalore -> Bengaluru,',
@@ -59,7 +62,7 @@ const buildSystemPrompt = ({ todayIso, weekday, stations }) =>
 
 // Asks the model to extract search fields from free text. Returns the raw parsed object;
 // the caller is responsible for validating every field.
-const extractSearch = async ({ query, todayIso, weekday, stations }) => {
+const extractSearch = async ({ query, todayIso, weekday, calendar, stations }) => {
   const response = await getClient().chat.completions.create({
     model: MODEL,
     temperature: 0, // extraction should be deterministic, not creative
@@ -70,7 +73,7 @@ const extractSearch = async ({ query, todayIso, weekday, stations }) => {
       json_schema: { name: 'train_search', schema: SEARCH_SCHEMA, strict: true },
     },
     messages: [
-      { role: 'system', content: buildSystemPrompt({ todayIso, weekday, stations }) },
+      { role: 'system', content: buildSystemPrompt({ todayIso, weekday, calendar, stations }) },
       { role: 'user', content: `<request>${query}</request>` },
     ],
   });

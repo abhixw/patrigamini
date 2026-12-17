@@ -50,6 +50,19 @@ describe('AI search', () => {
     );
   });
 
+  it('gives the model a calendar, so it never has to work out a weekday itself', async () => {
+    const spy = jest.spyOn(llm, 'extractSearch').mockResolvedValue({ from: 'Delhi', to: 'Mumbai', date });
+    await aiSearch('delhi to mumbai this wednesday');
+
+    const { calendar, todayIso, weekday } = spy.mock.calls[0][0];
+    expect(calendar).toHaveLength(14);
+    expect(calendar[0]).toBe(`${weekday} ${todayIso}`);
+    calendar.forEach((day) => {
+      const [name, iso] = day.split(' ');
+      expect(new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' })).toBe(name);
+    });
+  });
+
   it('caches answers so the same question does not call the model twice', async () => {
     const spy = jest.spyOn(llm, 'extractSearch').mockResolvedValue({
       from: 'Delhi', to: 'Mumbai', date, passengers: 0, classType: 'ANY',
