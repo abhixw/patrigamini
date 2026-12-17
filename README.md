@@ -256,15 +256,8 @@ search → results → book (1–6 passengers, validation) → confirmation → 
 | ![Train form errors](docs/screenshots/09-admin-train-form-error.png) | ![Passenger chart](docs/screenshots/11-admin-passenger-chart.png) |
 | ![Mobile results](docs/screenshots/12-mobile-results.png) | ![Mobile booking](docs/screenshots/13-mobile-booking-form.png) |
 
-**Demo video:** _TODO: add link_
 
-## AI-assisted development
 
-<!-- TODO: written by me. Describe honestly which tools were used for what
-     (Code0/CodeZero and Claude Code), the activities, what I verified, and what I changed.
-     See docs/code0-log.md. -->
-
-_TODO_
 
 ## Known limitations and future improvements
 
