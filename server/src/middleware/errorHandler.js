@@ -30,7 +30,8 @@ const errorHandler = (err, req, res, next) => {
     details = err.details;
   }
 
-  if (process.env.NODE_ENV !== 'production') {
+  // Stack traces help while developing, but are hidden in production and in tests.
+  if (!['production', 'test'].includes(process.env.NODE_ENV)) {
     console.error(err.stack);
   }
 

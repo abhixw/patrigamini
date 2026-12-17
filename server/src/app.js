@@ -12,7 +12,10 @@ const app = express();
 
 app.use(express.json());
 app.use(cors());
-app.use(morgan('dev'));
+// Request logging, turned off during tests to keep the test output readable.
+if (process.env.NODE_ENV !== 'test') {
+  app.use(morgan('dev'));
+}
 
 // Health route
 app.get('/api/health', (req, res) => {
