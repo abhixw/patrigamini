@@ -3,6 +3,7 @@ const cors = require('cors');
 const morgan = require('morgan');
 
 const trainRoutes = require('./routes/trainRoutes');
+const bookingRoutes = require('./routes/bookingRoutes');
 const notFound = require('./middleware/notFound');
 const errorHandler = require('./middleware/errorHandler');
 
@@ -18,6 +19,7 @@ app.get('/api/health', (req, res) => {
 });
 
 app.use('/api/trains', trainRoutes);
+app.use('/api/bookings', bookingRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
