@@ -1,8 +1,20 @@
 # Patrigamini
 
-A train reservation platform built with the MERN stack. Passengers search trains, plan journeys with changes, book tickets and cancel them. Admins manage trains and bookings in a separate portal.
+A train reservation platform built with the MERN stack. It finds a way to travel even when there is no direct train, and books the whole journey in one step. Admins manage trains and bookings in a separate portal.
 
-**Problem it solves:** booking seats safely when many people book at once. Two passengers can never get the same last seat, a journey of several trains is booked completely or not at all, and a cancelled ticket returns its seats exactly once.
+## Problem statement
+
+**1. There is often no direct train.** Many towns, and even cities, have a direct train to a big city only on a few days a week, or none at all. On other days people have to travel through a better-connected city nearby, and work out by themselves which trains connect, how long the wait is and what it all costs. Patrigamini finds these connecting journeys, compares them, and books all the trains in one step.
+
+For example, in the sample data the direct train from Bengaluru to Udaipur runs only on Monday and Thursday:
+
+| Day | Route found | Fare (3A) |
+|---|---|---|
+| Mon, Thu | Direct | ₹3,600 |
+| Tue, Fri, Sun | Change at Ahmedabad | ₹2,300 |
+| Every day | Change at Pune and Vadodara | ₹2,530 |
+
+**2. Many people book the same seats at once.** Two passengers can never get the same last seat, a journey of several trains is booked completely or not at all, and a cancelled ticket returns its seats exactly once.
 
 ![Search results](docs/screenshots/02-search-results.png)
 
@@ -10,7 +22,7 @@ A train reservation platform built with the MERN stack. Passengers search trains
 
 **Passengers**
 - Search trains by station and date, with live seats and fares (SL, 3A, 2A)
-- Journey planner: direct trains or up to 3 changes, ranked by price, time or number of changes
+- Journey planner: direct trains, or routes through other cities with up to 3 changes, ranked by price, time or number of changes
 - Book 1–6 passengers, on one train or a whole connecting journey
 - PNR status, My bookings and cancellation
 - AI search in plain English ("Bombay to Delhi this Saturday for 2 people, 3AC")
