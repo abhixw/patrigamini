@@ -1,6 +1,5 @@
 const Train = require('../models/Train');
 const Booking = require('../models/Booking');
-const SeatInventory = require('../models/SeatInventory');
 const ApiError = require('../utils/ApiError');
 const generatePnr = require('../utils/generatePnr');
 const {
@@ -12,6 +11,8 @@ const {
 } = require('../utils/dateUtils');
 const { BOOKING_WINDOW_DAYS } = require('../config/constants');
 const { invalidateData } = require('../utils/cache');
+const { routeStops, legCount } = require('../utils/trainRoute');
+const { reserveSeats, releaseSeats } = require('./seatService');
 
 const MAX_PNR_ATTEMPTS = 3;
 
@@ -37,26 +38,6 @@ const trainSummary = (train) => ({
   departureTime: train.departureTime,
   arrivalTime: train.arrivalTime,
 });
-
-// Creates the seat counter for this train/date/class if it doesn't exist yet.
-// $setOnInsert only applies when the upsert INSERTS, so an existing counter is never reset.
-const ensureInventory = async (filter, totalSeats) => {
-  const upsert = () =>
-    SeatInventory.updateOne(
-      filter,
-      { $setOnInsert: { availableSeats: totalSeats } },
-      { upsert: true, writeConcern: FAST_WRITE }
-    );
-
-  try {
-    await upsert();
-  } catch (err) {
-    // Two requests tried to insert the same counter at the same moment. The unique index let
-    // only one win; the loser gets 11000. The document exists now, so one retry just matches it.
-    if (err.code !== 11000) throw err;
-    await upsert();
-  }
-};
 
 // Saves the booking with a random PNR. If the PNR is already taken (duplicate key on pnr),
 // try again with a new one, up to MAX_PNR_ATTEMPTS times.
@@ -108,33 +89,23 @@ const createBooking = async ({
 
   const seats = passengers.length;
   const inventoryFilter = { train: train._id, journeyDate: date, classType };
+  const legs = legCount(routeStops(train));
 
-  // 2. Reserve the seats ATOMICALLY. The check (availableSeats >= seats) and the decrement
-  // happen in ONE database operation, so two requests can never both take the last seat.
-  // "Read the count, check it in JS, then save" would let both requests read the same count
-  // before either saves, and the train would be overbooked.
-  const reserve = () =>
-    SeatInventory.findOneAndUpdate(
-      { ...inventoryFilter, availableSeats: { $gte: seats } },
-      { $inc: { availableSeats: -seats } },
-      { new: true, writeConcern: FAST_WRITE }
-    );
-
-  let reserved = await reserve();
-  if (!reserved) {
-    // Either nobody has booked this train/date/class yet (no seat counter exists), or it is
-    // full. Create the counter if it's missing and try once more. Doing this only when needed
-    // saves a database round trip on every other booking.
-    await ensureInventory(inventoryFilter, trainClass.totalSeats);
-    reserved = await reserve();
-  }
+  // 2. Reserve the seats ATOMICALLY on every leg of the route. The check (seats >= needed on
+  // each leg) and the decrement happen in ONE database operation, so two requests can never
+  // both take the last seat. "Read the count, check it in JS, then save" would let both
+  // requests read the same count before either saves, and the train would be overbooked.
+  const reserved = await reserveSeats(
+    { filter: inventoryFilter, legCount: legs, totalSeats: trainClass.totalSeats, from: 0, to: legs, seats },
+    { writeConcern: FAST_WRITE }
+  );
   if (!reserved) throw new ApiError(409, 'Not enough seats available');
 
   // Seat counts changed, so cached search results and stats are now out of date.
   await invalidateData();
 
   try {
-    // 4 + 5. Fare is always calculated on the server; anything the client sent is ignored.
+    // 3. Fare is always calculated on the server; anything the client sent is ignored.
     const booking = await saveWithUniquePnr({
       user: userId,
       train: train._id,
@@ -147,11 +118,11 @@ const createBooking = async ({
     // The train is already loaded, so attach its summary instead of querying it again.
     return { ...booking.toJSON(), train: trainSummary(train) };
   } catch (err) {
-    // 6. Saving failed after the seats were taken: give them back so they aren't lost.
-    // (A standalone MongoDB has no multi-document transactions, so this is done by hand.)
-    await SeatInventory.updateOne(
-      inventoryFilter,
-      { $inc: { availableSeats: seats } },
+    // 4. Saving failed after the seats were taken: give them back so they aren't lost.
+    // (This single-train path also runs on a standalone MongoDB, which has no multi-document
+    // transactions, so the compensation is done by hand.)
+    await releaseSeats(
+      { filter: inventoryFilter, from: 0, to: legs, seats },
       { writeConcern: DURABLE_WRITE }
     );
     await invalidateData();
@@ -188,9 +159,12 @@ const cancelBooking = async (pnr, requester) => {
     throw new ApiError(400, 'Cannot cancel a booking after the journey date');
   }
 
-  await SeatInventory.updateOne(
-    { train: cancelled.train, journeyDate: cancelled.journeyDate, classType: cancelled.classType },
-    { $inc: { availableSeats: cancelled.passengers.length } },
+  // Every leg of the route gets the seats back (the counter knows how many legs it has).
+  await releaseSeats(
+    {
+      filter: { train: cancelled.train, journeyDate: cancelled.journeyDate, classType: cancelled.classType },
+      seats: cancelled.passengers.length,
+    },
     { writeConcern: DURABLE_WRITE } // last write: flushes the cancellation above with it
   );
   await invalidateData();

@@ -5,6 +5,7 @@ const Train = require('./src/models/Train');
 const Booking = require('./src/models/Booking');
 const SeatInventory = require('./src/models/SeatInventory');
 const User = require('./src/models/User');
+const Station = require('./src/models/Station');
 const { hashPassword } = require('./src/services/authService');
 const { invalidateDataStandalone } = require('./src/utils/cache');
 
@@ -143,6 +144,180 @@ const trains = [
   },
 ];
 
+// Stations with their city and the minutes a passenger needs to change trains there.
+// Bengaluru and Mumbai each have two terminals: changing between terminals is NOT a connection.
+const stations = [
+  { name: 'KSR Bengaluru', code: 'SBC', city: 'Bengaluru', minTransferMinutes: 30 },
+  { name: 'Yesvantpur Jn', code: 'YPR', city: 'Bengaluru', minTransferMinutes: 25 },
+  { name: 'Hubballi Jn', code: 'UBL', city: 'Hubballi', minTransferMinutes: 20 },
+  { name: 'Pune Jn', code: 'PUNE', city: 'Pune', minTransferMinutes: 30 },
+  { name: 'Mumbai', code: 'MMCT', city: 'Mumbai', minTransferMinutes: 30 },
+  { name: 'Bandra Terminus', code: 'BDTS', city: 'Mumbai', minTransferMinutes: 30 },
+  { name: 'Vadodara Jn', code: 'BRC', city: 'Vadodara', minTransferMinutes: 20 },
+  { name: 'Ahmedabad', code: 'ADI', city: 'Ahmedabad', minTransferMinutes: 30 },
+  { name: 'Chittorgarh Jn', code: 'COR', city: 'Chittorgarh', minTransferMinutes: 15 },
+  { name: 'Udaipur City', code: 'UDZ', city: 'Udaipur', minTransferMinutes: 20 },
+  { name: 'Ajmer Jn', code: 'AII', city: 'Ajmer', minTransferMinutes: 20 },
+  { name: 'Jaipur', code: 'JP', city: 'Jaipur', minTransferMinutes: 30 },
+  { name: 'Delhi', code: 'NDLS', city: 'Delhi', minTransferMinutes: 45 },
+  { name: 'Kolkata', code: 'HWH', city: 'Kolkata', minTransferMinutes: 45 },
+];
+
+// ---------------------------------------------------------------------------------------
+// SIMULATED network (Bengaluru -> Udaipur and nearby). Stations are real places; the trains,
+// timetables, fares and seat counts are INVENTED for this demo, not real railway data.
+// Each stop: [station, arrival, departure, dayOffset, { class: cumulative fare from origin }].
+// It is laid out so journey search has real choices to make:
+//  - the only direct train (06501) is all-AC and the most expensive, and runs Mon/Thu only;
+//  - via Ahmedabad (06512 + 06531/06533) is cheaper, but 06512 runs Tue/Fri/Sun only;
+//  - via Pune and Vadodara (06511 + 06513 + 06521) runs daily with two changes;
+//  - 06511 reaches Mumbai Central at 17:00 and 06521 leaves Bandra Terminus at 19:00: the same
+//    city but different terminals, so that is NOT a valid connection;
+//  - Mumbai -> Ahmedabad (06523) leaves at 06:20, a long overnight wait after 06511.
+// ---------------------------------------------------------------------------------------
+const stop = (station, arrivalTime, departureTime, dayOffset, fares) => ({
+  station,
+  ...(arrivalTime && { arrivalTime }),
+  ...(departureTime && { departureTime }),
+  dayOffset,
+  fares,
+});
+
+const simulatedTrains = [
+  {
+    trainNumber: '06501',
+    name: 'Bengaluru Udaipur Humsafar Express',
+    runningDays: ['Mon', 'Thu'],
+    classes: [{ type: '3A', totalSeats: 48 }],
+    stops: [
+      stop('KSR Bengaluru', null, '22:00', 0, { '3A': 0 }),
+      stop('Hubballi Jn', '05:30', '05:40', 1, { '3A': 900 }),
+      stop('Pune Jn', '15:00', '15:10', 1, { '3A': 1900 }),
+      stop('Vadodara Jn', '03:30', '03:40', 2, { '3A': 2900 }),
+      stop('Ahmedabad', '05:10', '05:30', 2, { '3A': 3100 }),
+      stop('Udaipur City', '11:30', null, 2, { '3A': 3600 }),
+    ],
+  },
+  {
+    trainNumber: '06511',
+    name: 'Bengaluru Mumbai Express',
+    runningDays: DAILY,
+    classes: [
+      { type: 'SL', totalSeats: 72 },
+      { type: '3A', totalSeats: 64 },
+      { type: '2A', totalSeats: 46 },
+    ],
+    stops: [
+      stop('KSR Bengaluru', null, '20:00', 0, { SL: 0, '3A': 0, '2A': 0 }),
+      stop('Hubballi Jn', '03:30', '03:40', 1, { SL: 250, '3A': 650, '2A': 920 }),
+      stop('Pune Jn', '13:00', '13:10', 1, { SL: 450, '3A': 1150, '2A': 1640 }),
+      stop('Mumbai', '17:00', null, 1, { SL: 520, '3A': 1350, '2A': 1920 }),
+    ],
+  },
+  {
+    trainNumber: '06512',
+    name: 'Yesvantpur Ahmedabad Express',
+    runningDays: ['Tue', 'Fri', 'Sun'],
+    classes: [
+      { type: 'SL', totalSeats: 72 },
+      { type: '3A', totalSeats: 64 },
+    ],
+    stops: [
+      stop('Yesvantpur Jn', null, '09:00', 0, { SL: 0, '3A': 0 }),
+      stop('Hubballi Jn', '15:30', '15:40', 0, { SL: 260, '3A': 680 }),
+      stop('Pune Jn', '01:00', '01:10', 1, { SL: 470, '3A': 1200 }),
+      stop('Vadodara Jn', '12:00', '12:10', 1, { SL: 640, '3A': 1680 }),
+      stop('Ahmedabad', '14:00', null, 1, { SL: 680, '3A': 1780 }),
+    ],
+  },
+  {
+    trainNumber: '06513',
+    name: 'Pune Vadodara Express',
+    runningDays: DAILY,
+    classes: [
+      { type: 'SL', totalSeats: 72 },
+      { type: '3A', totalSeats: 64 },
+    ],
+    stops: [
+      stop('Pune Jn', null, '14:00', 0, { SL: 0, '3A': 0 }),
+      stop('Vadodara Jn', '22:40', null, 0, { SL: 300, '3A': 780 }),
+    ],
+  },
+  {
+    trainNumber: '06521',
+    name: 'Bandra Udaipur Express',
+    runningDays: DAILY,
+    classes: [
+      { type: 'SL', totalSeats: 72 },
+      { type: '3A', totalSeats: 64 },
+      { type: '2A', totalSeats: 46 },
+    ],
+    stops: [
+      stop('Bandra Terminus', null, '19:00', 0, { SL: 0, '3A': 0, '2A': 0 }),
+      stop('Vadodara Jn', '23:45', '23:55', 0, { SL: 200, '3A': 520, '2A': 740 }),
+      stop('Chittorgarh Jn', '07:30', '07:40', 1, { SL: 380, '3A': 980, '2A': 1390 }),
+      stop('Udaipur City', '10:00', null, 1, { SL: 430, '3A': 1120, '2A': 1590 }),
+    ],
+  },
+  {
+    trainNumber: '06523',
+    name: 'Mumbai Ahmedabad Intercity',
+    runningDays: DAILY,
+    classes: [
+      { type: 'SL', totalSeats: 72 },
+      { type: '3A', totalSeats: 64 },
+    ],
+    stops: [
+      stop('Mumbai', null, '06:20', 0, { SL: 0, '3A': 0 }),
+      stop('Vadodara Jn', '10:30', '10:35', 0, { SL: 180, '3A': 450 }),
+      stop('Ahmedabad', '12:30', null, 0, { SL: 230, '3A': 560 }),
+    ],
+  },
+  {
+    trainNumber: '06531',
+    name: 'Ahmedabad Udaipur Express',
+    runningDays: DAILY,
+    classes: [
+      { type: 'SL', totalSeats: 72 },
+      { type: '3A', totalSeats: 64 },
+      { type: '2A', totalSeats: 46 },
+    ],
+    stops: [
+      stop('Ahmedabad', null, '16:00', 0, { SL: 0, '3A': 0, '2A': 0 }),
+      stop('Udaipur City', '21:30', null, 0, { SL: 190, '3A': 520, '2A': 740 }),
+    ],
+  },
+  {
+    trainNumber: '06533',
+    name: 'Ahmedabad Udaipur Intercity',
+    runningDays: DAILY,
+    classes: [
+      { type: 'SL', totalSeats: 72 },
+      { type: '3A', totalSeats: 64 },
+    ],
+    stops: [
+      stop('Ahmedabad', null, '06:00', 0, { SL: 0, '3A': 0 }),
+      stop('Udaipur City', '11:30', null, 0, { SL: 170, '3A': 480 }),
+    ],
+  },
+  {
+    trainNumber: '06541',
+    name: 'Jaipur Udaipur Express',
+    runningDays: DAILY,
+    classes: [
+      { type: 'SL', totalSeats: 72 },
+      { type: '3A', totalSeats: 64 },
+      { type: '2A', totalSeats: 46 },
+    ],
+    stops: [
+      stop('Jaipur', null, '23:00', 0, { SL: 0, '3A': 0, '2A': 0 }),
+      stop('Ajmer Jn', '01:15', '01:20', 1, { SL: 150, '3A': 400, '2A': 570 }),
+      stop('Chittorgarh Jn', '04:30', '04:40', 1, { SL: 260, '3A': 690, '2A': 980 }),
+      stop('Udaipur City', '07:00', null, 1, { SL: 330, '3A': 870, '2A': 1230 }),
+    ],
+  },
+];
+
 // Demo accounts. Admins can only be created here: the API has no way to register one.
 // Override the defaults with environment variables for any shared deployment.
 const accounts = [
@@ -182,8 +357,11 @@ const seed = async () => {
     Booking.deleteMany({}),
     SeatInventory.deleteMany({}),
     Train.deleteMany({}),
+    Station.deleteMany({}),
   ]);
+  await Station.insertMany(stations);
   const inserted = await Train.insertMany(trains);
+  const simulated = await Train.insertMany(simulatedTrains);
 
   console.log(
     `Removed ${oldTrains.deletedCount} train(s), ${bookings.deletedCount} booking(s), ` +
@@ -192,6 +370,11 @@ const seed = async () => {
   await invalidateDataStandalone(); // cached searches/stats refer to the old data
   console.log(`Inserted ${inserted.length} train(s):`);
   inserted.forEach((t) => console.log(`  ${t.trainNumber}  ${t.name} (${t.source} -> ${t.destination})`));
+  console.log(`Inserted ${simulated.length} SIMULATED train(s) (invented timetables and fares):`);
+  simulated.forEach((t) =>
+    console.log(`  ${t.trainNumber}  ${t.name} (${t.stops.map((s) => s.station).join(' -> ')})`)
+  );
+  console.log(`Inserted ${stations.length} station(s).`);
 
   await seedAccounts();
   console.log('Demo accounts:');

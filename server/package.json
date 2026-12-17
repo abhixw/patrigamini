@@ -8,6 +8,7 @@
     "start": "node src/server.js",
     "test": "jest --runInBand",
     "seed": "node seed.js",
+    "migrate": "node scripts/migrate.js",
     "concurrency": "node scripts/concurrencyTest.js",
     "bench": "node scripts/benchmark.js"
   },

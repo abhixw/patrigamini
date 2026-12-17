@@ -21,6 +21,27 @@ const trainData = (overrides = {}) => ({
 
 const createTestTrain = (overrides) => Train.create(trainData(overrides));
 
+// A train with intermediate stops (A -> B -> C -> D, three legs), given the stops way:
+// source, destination, times and class fares are derived from the stops.
+const multiStopTrainData = (overrides = {}) => ({
+  trainNumber: '23456',
+  name: 'Multi Stop Express',
+  runningDays: ['Mon', 'Wed', 'Fri'],
+  classes: [
+    { type: 'SL', totalSeats: 5 },
+    { type: '3A', totalSeats: 3 },
+  ],
+  stops: [
+    { station: 'Alpha', departureTime: '22:00', dayOffset: 0, fares: { SL: 0, '3A': 0 } },
+    { station: 'Bravo', arrivalTime: '23:50', departureTime: '00:10', dayOffset: 0, fares: { SL: 100, '3A': 300 } },
+    { station: 'Charlie', arrivalTime: '06:00', departureTime: '06:15', dayOffset: 1, fares: { SL: 250, '3A': 700 } },
+    { station: 'Delta', arrivalTime: '09:30', dayOffset: 1, fares: { SL: 400, '3A': 1000 } },
+  ],
+  ...overrides,
+});
+
+const createMultiStopTrain = (overrides) => Train.create(multiStopTrainData(overrides));
+
 // First future date (from tomorrow) whose weekday does / doesn't match the train's running days.
 const findDate = (train, runs) => {
   for (let i = 1; i <= 14; i += 1) {
@@ -77,6 +98,8 @@ module.exports = {
   adminCookie,
   trainData,
   createTestTrain,
+  multiStopTrainData,
+  createMultiStopTrain,
   nextRunningDate,
   nextNonRunningDate,
   passengers,

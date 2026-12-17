@@ -5,6 +5,7 @@ const ApiError = require('../utils/ApiError');
 const { toJourneyDate, getWeekday, today } = require('../utils/dateUtils');
 const { rememberData, invalidateData } = require('../utils/cache');
 const { CACHE_TTL } = require('../config/constants');
+const { seatsLeft } = require('../utils/trainRoute');
 
 // Only these fields can be set by a client. Anything else in the body (_id, createdAt, ...)
 // is ignored, which prevents mass assignment.
@@ -17,6 +18,7 @@ const EDITABLE_FIELDS = [
   'arrivalTime',
   'runningDays',
   'classes',
+  'stops',
   'isActive',
 ];
 
@@ -47,12 +49,39 @@ const createTrain = async (data) => {
   return train;
 };
 
+const hasUpcomingBookings = (trainId) =>
+  Booking.exists({ train: trainId, status: 'CONFIRMED', journeyDate: { $gte: today() } });
+
+const stationSequence = (train) => train.stops.map((stop) => stop.station.toLowerCase()).join('|');
+
 // Load, change, save() instead of findByIdAndUpdate: save() runs ALL validators,
-// including the source != destination hook that relies on "this" being the document.
+// including the hooks that rely on "this" being the document (route checks, stop sync).
+//
+// Changing WHICH stations a train calls at (adding, removing, renaming or reordering stops)
+// is refused while it has upcoming confirmed bookings: those passengers booked between
+// specific stations, and their seat counters are laid out per leg of the old route.
+// Without upcoming bookings the change is allowed, and future seat counters are removed so
+// they are rebuilt for the new route on the next booking. (Times, fares, seats and running
+// days can still be changed at any time, as before.)
 const updateTrain = async (id, data) => {
   const train = await getTrainById(id);
+  const routeBefore = stationSequence(train);
   train.set(pickEditable(data));
+  await train.validate(); // also brings the stops in line with the summary fields
+
+  const routeChanged = stationSequence(train) !== routeBefore;
+  if (routeChanged && (await hasUpcomingBookings(train._id))) {
+    throw new ApiError(
+      409,
+      'This train has upcoming confirmed bookings, so its stations cannot change. ' +
+        'Change times or fares instead, or add a new train.'
+    );
+  }
+
   await train.save();
+  if (routeChanged) {
+    await SeatInventory.deleteMany({ train: train._id, journeyDate: { $gte: today() } });
+  }
   await invalidateData();
   return train;
 };
@@ -62,12 +91,7 @@ const updateTrain = async (id, data) => {
 const deleteTrain = async (id) => {
   const train = await getTrainById(id);
 
-  const hasUpcomingBookings = await Booking.exists({
-    train: train._id,
-    status: 'CONFIRMED',
-    journeyDate: { $gte: today() },
-  });
-  if (hasUpcomingBookings) {
+  if (await hasUpcomingBookings(train._id)) {
     throw new ApiError(
       409,
       'This train has upcoming confirmed bookings and cannot be deleted. Deactivate it instead.'
@@ -81,9 +105,10 @@ const deleteTrain = async (id) => {
 };
 
 // Adds the seats left per class to each train, from that date's seat counters.
+// A seat for the whole route must be free on every leg, so it is the smallest leg count.
 const withSeats = (trains, inventories, date) => {
   const seatsByKey = new Map(
-    inventories.map((inv) => [`${inv.train}_${inv.classType}`, inv.availableSeats])
+    inventories.map((inv) => [`${inv.train}_${inv.classType}`, seatsLeft(inv.legs)])
   );
   return trains.map((train) => ({
     ...train,

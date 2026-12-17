@@ -1,0 +1,32 @@
+// Times along a train's route, mirroring server/src/utils/trainRoute.js.
+// A stop's dayOffset is the day of its arrival (for the first stop, its departure), counted
+// from the day the train leaves its origin.
+
+const DAY_MINUTES = 24 * 60;
+
+const toMinutes = (hhmm) => {
+  const [h, m] = hhmm.split(':').map(Number);
+  return h * 60 + m;
+};
+
+// Minutes after midnight of the origin day.
+const arrivalOf = (stop) => (stop.dayOffset || 0) * DAY_MINUTES + toMinutes(stop.arrivalTime);
+const departureOf = (stop) => (stop.dayOffset || 0) * DAY_MINUTES + toMinutes(stop.departureTime);
+
+export const formatDuration = (minutes) =>
+  `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
+
+// Duration of the whole trip and the day it arrives on (0 = same day, 1 = next day, ...).
+// Trains from before stops existed have only two clock times: an arrival at or before the
+// departure means the next day.
+export const tripTimes = (train) => {
+  const stops = train.stops || [];
+  if (stops.length >= 2) {
+    const last = stops[stops.length - 1];
+    return { minutes: arrivalOf(last) - departureOf(stops[0]), arrivalDay: last.dayOffset || 0 };
+  }
+  let minutes = toMinutes(train.arrivalTime) - toMinutes(train.departureTime);
+  const nextDay = minutes <= 0;
+  if (nextDay) minutes += DAY_MINUTES;
+  return { minutes, arrivalDay: nextDay ? 1 : 0 };
+};

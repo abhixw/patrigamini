@@ -1,22 +1,11 @@
 import ClassAvailability from './ClassAvailability';
 import { formatRunningDays } from '../utils/format';
-
-const toMinutes = (hhmm) => {
-  const [h, m] = hhmm.split(':').map(Number);
-  return h * 60 + m;
-};
-
-// Trains store only clock times, so an arrival earlier than the departure means the next day.
-// (Assumes journeys shorter than 24 hours, which holds for every train in this app.)
-const journeyInfo = (departure, arrival) => {
-  let minutes = toMinutes(arrival) - toMinutes(departure);
-  const nextDay = minutes <= 0;
-  if (nextDay) minutes += 24 * 60;
-  return { duration: `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`, nextDay };
-};
+import { formatDuration, tripTimes } from '../utils/route';
 
 export default function TrainCard({ train, date, passengers, preferredClass }) {
-  const { duration, nextDay } = journeyInfo(train.departureTime, train.arrivalTime);
+  const { minutes, arrivalDay } = tripTimes(train);
+  const duration = formatDuration(minutes);
+  const stopsBetween = Math.max((train.stops?.length || 2) - 2, 0);
 
   return (
     <article className="card train-card">
@@ -26,7 +15,10 @@ export default function TrainCard({ train, date, passengers, preferredClass }) {
             <span className="train-number">{train.trainNumber}</span>
             {train.name}
           </h2>
-          <div className="meta">Runs: {formatRunningDays(train.runningDays)}</div>
+          <div className="meta">
+            Runs: {formatRunningDays(train.runningDays)}
+            {stopsBetween > 0 && ` · ${stopsBetween} stop${stopsBetween > 1 ? 's' : ''} on the way`}
+          </div>
         </div>
         <div className="journey">
           <div className="journey-point">
@@ -39,7 +31,7 @@ export default function TrainCard({ train, date, passengers, preferredClass }) {
           <div className="journey-point end">
             <strong>
               {train.arrivalTime}
-              {nextDay && <sup className="next-day">+1</sup>}
+              {arrivalDay > 0 && <sup className="next-day">+{arrivalDay}</sup>}
             </strong>
             <span className="meta">{train.destination}</span>
           </div>

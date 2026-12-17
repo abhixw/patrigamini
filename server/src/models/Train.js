@@ -1,8 +1,13 @@
 const mongoose = require('mongoose');
+const {
+  TIME_REGEX,
+  MAX_DAY_OFFSET,
+  synthesizeStops,
+  validateStops,
+} = require('../utils/trainRoute');
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const CLASS_TYPES = ['SL', '3A', '2A'];
-const TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 const classSchema = new mongoose.Schema(
   {
@@ -28,6 +33,36 @@ const classSchema = new mongoose.Schema(
       required: [true, 'Fare is required'],
       min: [1, 'Fare must be at least 1'],
     },
+  },
+  { _id: false }
+);
+
+// Cumulative fare from the first stop, per class (see utils/trainRoute.js).
+const stopFareField = { type: Number, min: [0, 'Fare cannot be negative'] };
+
+// One stop on the route. The array order is the stop sequence; the halt length is derived
+// from the two times, so it isn't stored twice.
+const stopSchema = new mongoose.Schema(
+  {
+    station: {
+      type: String,
+      required: [true, 'Station is required'],
+      trim: true,
+      maxlength: [50, 'Station cannot exceed 50 characters'],
+    },
+    arrivalTime: { type: String, match: [TIME_REGEX, 'Arrival time must be in HH:mm (24-hour) format'] },
+    departureTime: {
+      type: String,
+      match: [TIME_REGEX, 'Departure time must be in HH:mm (24-hour) format'],
+    },
+    dayOffset: {
+      type: Number,
+      default: 0,
+      min: [0, 'Day offset cannot be negative'],
+      max: [MAX_DAY_OFFSET, `Day offset cannot exceed ${MAX_DAY_OFFSET}`],
+      validate: { validator: Number.isInteger, message: 'Day offset must be a whole number' },
+    },
+    fares: { SL: stopFareField, '3A': stopFareField, '2A': stopFareField },
   },
   { _id: false }
 );
@@ -89,6 +124,10 @@ const trainSchema = new mongoose.Schema(
         },
       ],
     },
+    // The full route, in order. source, destination, departureTime, arrivalTime and the
+    // classes' fares above describe its first and last stop, so everything that only needs
+    // "from A to B" (search, lists, the admin form, old API clients) keeps working unchanged.
+    stops: { type: [stopSchema], default: [] },
     isActive: {
       type: Boolean,
       default: true,
@@ -96,6 +135,82 @@ const trainSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+const ROUTE_FIELDS = ['source', 'destination', 'departureTime', 'arrivalTime'];
+
+// The first/last-stop summary of a list of stops.
+const summaryOf = (stops) => {
+  const first = stops[0];
+  const last = stops[stops.length - 1];
+  return {
+    source: first.station,
+    destination: last.station,
+    departureTime: first.departureTime,
+    arrivalTime: last.arrivalTime,
+  };
+};
+
+// A simple (two-stop) train edited the simple way: carry the change into its two stops.
+// A dayOffset set explicitly (say, a 2-day run) is kept unless one of the times changes.
+const syncSimpleRoute = (train) => {
+  const stops = synthesizeStops(train);
+  if (!stops) return; // malformed fields: the field validators report them
+  if (train.stops.length === 2 && !train.isModified('departureTime') && !train.isModified('arrivalTime')) {
+    stops[1].dayOffset = train.stops[1].dayOffset;
+  }
+  train.stops = stops;
+};
+
+// Keeps the stops and the summary fields consistent. Runs before validation, so derived
+// values (like the classes' fares of a multi-stop train) exist before "required" is checked.
+// - stops given or changed: they are the source of truth; check them and derive the summary.
+// - otherwise, a simple train edited the simple way: rebuild its two stops from the fields.
+// - otherwise, a train with intermediate stops edited the simple way: the summary must still
+//   match its stops (renaming or retiming it there would silently disagree with the stops).
+trainSchema.pre('validate', function syncStops(next) {
+  const classTypes = (this.classes || []).map((cls) => cls.type);
+  const stopsGiven = this.stops.length > 0 && (this.isNew || this.isModified('stops'));
+
+  if (stopsGiven) {
+    const errors = validateStops(this.stops, classTypes);
+    errors.forEach(({ path, message }) => this.invalidate(path, message));
+    if (errors.length === 0) {
+      this.set(summaryOf(this.stops));
+      const last = this.stops[this.stops.length - 1];
+      this.classes.forEach((cls) => {
+        cls.fare = last.fares[cls.type];
+      });
+    }
+    return next();
+  }
+
+  const changed = this.isNew || ROUTE_FIELDS.some((f) => this.isModified(f)) || this.isModified('classes');
+  if (!changed) return next();
+
+  if (this.stops.length <= 2) {
+    syncSimpleRoute(this);
+    return next();
+  }
+
+  const summary = summaryOf(this.stops);
+  ROUTE_FIELDS.forEach((field) => {
+    if (this.isModified(field) && this[field] !== summary[field]) {
+      this.invalidate(field, `This train has intermediate stops: change ${field} through its stops`);
+    }
+  });
+  const last = this.stops[this.stops.length - 1];
+  this.classes.forEach((cls, i) => {
+    if (!this.stops.every((stop) => stop.fares && typeof stop.fares[cls.type] === 'number')) {
+      this.invalidate(`classes.${i}.type`, `Add a ${cls.type} fare to every stop first`);
+    } else if (cls.fare !== last.fares[cls.type]) {
+      this.invalidate(
+        `classes.${i}.fare`,
+        'This train has intermediate stops: its fares are set per stop'
+      );
+    }
+  });
+  return next();
+});
 
 // Cross-field rule. It uses "this" (the document), so it only runs on save()/create(),
 // not on findByIdAndUpdate. That is why the update endpoint loads the train and calls save().

@@ -14,7 +14,7 @@ const {
 
 const seatsLeft = async (train, classType = 'SL') => {
   const inventory = await SeatInventory.findOne({ train: train._id, classType });
-  return inventory ? inventory.availableSeats : null;
+  return inventory ? inventory.legs[0] : null; // test trains have one leg
 };
 
 // Cookie headers for a signed-in user and admin, fresh for every test.

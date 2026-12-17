@@ -177,7 +177,7 @@ describe('Train API', () => {
         totalFare: 300,
         contactPhone: '9876543210',
       });
-      await SeatInventory.create({ train: train._id, journeyDate: toJourneyDate(date), classType: 'SL', availableSeats: 4 });
+      await SeatInventory.create({ train: train._id, journeyDate: toJourneyDate(date), classType: 'SL', legs: [4] });
 
       const res = await request(app).get(`/api/trains/${train._id}/availability?date=${date}`);
 

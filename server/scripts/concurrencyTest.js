@@ -12,6 +12,7 @@ const User = require('../src/models/User');
 const { PORTALS, signToken } = require('../src/utils/auth');
 const { today, addDays, getWeekday, formatJourneyDate } = require('../src/utils/dateUtils');
 const { invalidateDataStandalone } = require('../src/utils/cache');
+const { routeStops, legCount, seatsLeft } = require('../src/utils/trainRoute');
 
 const API_URL = process.env.API_URL || `http://localhost:${process.env.PORT || 5050}/api`;
 const SEATS = 2;
@@ -49,6 +50,7 @@ const run = async () => {
   const classType = train.classes[0].type;
   const date = nextRunningDate(train);
   const inventoryFilter = { train: train._id, journeyDate: date, classType };
+  const legs = legCount(routeStops(train)); // a full-route booking uses every leg
 
   // Booking needs a signed-in user. Create a temporary one and sign its session cookie with
   // the server's JWT_SECRET (from the same .env), exactly as a login would. It can't log in
@@ -62,12 +64,16 @@ const run = async () => {
 
   // Remember the real seat count so it can be put back afterwards, then start from exactly SEATS.
   const original = await SeatInventory.findOne(inventoryFilter).lean();
-  await SeatInventory.updateOne(inventoryFilter, { $set: { availableSeats: SEATS } }, { upsert: true });
+  await SeatInventory.updateOne(
+    inventoryFilter,
+    { $set: { legs: Array(legs).fill(SEATS) } },
+    { upsert: true }
+  );
   await invalidateDataStandalone();
 
   console.log(
     `Train ${train.trainNumber} ${train.name}, ${classType}, ${formatJourneyDate(date)}: ` +
-      `${SEATS} seats left, sending ${REQUESTS} booking requests at the same time...\n`
+      `${SEATS} seats left on each of its ${legs} leg(s), sending ${REQUESTS} booking requests at the same time...\n`
   );
 
   const results = await Promise.all(
@@ -77,21 +83,25 @@ const run = async () => {
   const succeeded = results.filter((r) => r.status === 201);
   const conflicts = results.filter((r) => r.status === 409);
   const other = results.filter((r) => r.status !== 201 && r.status !== 409);
-  const { availableSeats } = await SeatInventory.findOne(inventoryFilter);
+  const after = await SeatInventory.findOne(inventoryFilter);
+  const availableSeats = seatsLeft(after.legs);
 
   console.log(`  201 Created:  ${succeeded.length}  (PNRs: ${succeeded.map((r) => r.body.data.pnr).join(', ')})`);
   console.log(`  409 Conflict: ${conflicts.length}`);
   if (other.length) console.log(`  Other:        ${other.map((r) => r.status).join(', ')}`);
-  console.log(`  Seats left:   ${availableSeats}\n`);
+  console.log(`  Seats left:   ${availableSeats} (per leg: ${after.legs.join(', ')})\n`);
 
-  const passed = succeeded.length === SEATS && conflicts.length === REQUESTS - SEATS && availableSeats === 0;
+  const passed =
+    succeeded.length === SEATS &&
+    conflicts.length === REQUESTS - SEATS &&
+    after.legs.every((seats) => seats === 0);
   console.log(passed ? 'PASS: no overbooking.' : 'FAIL: overbooking or unexpected result!');
 
   // Clean up: remove the test bookings and restore the seat count exactly as it was.
   await Booking.deleteMany({ user: loadUser._id });
   await User.deleteOne({ _id: loadUser._id });
   if (original) {
-    await SeatInventory.updateOne(inventoryFilter, { $set: { availableSeats: original.availableSeats } });
+    await SeatInventory.updateOne(inventoryFilter, { $set: { legs: original.legs } });
   } else {
     await SeatInventory.deleteOne(inventoryFilter);
   }

@@ -87,7 +87,7 @@ every change needed review, and tests were the only reliable way to know it work
 - Redis cache for search results, admin stats and AI answers, invalidated on every write; the app keeps working if Redis is down
 - Redis rate limit on the AI endpoint (10 requests per minute per client)
 - Low latency by design and by measurement: one disk flush per booking, single-request pages with prefetch, collation indexes, gzip, `Server-Timing` on every response, and a repeatable benchmark (`npm run bench`)
-- 74 automated tests (Jest, Supertest, in-memory MongoDB, fake Redis, mocked AI model), a concurrency script and a latency benchmark
+- 102 automated tests (Jest, Supertest, in-memory MongoDB, fake Redis, mocked AI model), a concurrency script and a latency benchmark
 - Postman collection with 46 requests and 59 assertions, run as both a user and an admin
 
 ## Tech stack
@@ -144,15 +144,16 @@ server/
   src/
     app.js, server.js
     config/        db.js, redis.js, constants.js
-    models/        Train, SeatInventory, Booking, User
+    models/        Train, Station, SeatInventory, Booking, User
     validators/    trainValidator, bookingValidator, aiValidator, authValidator, commonRules
     controllers/   train, booking, admin, ai, auth
-    services/      trainService, bookingService, adminService, aiSearchService, llm, authService
+    services/      trainService, bookingService, seatService, adminService, aiSearchService, llm, authService
     routes/        trainRoutes, bookingRoutes, adminRoutes, aiRoutes, authRoutes
     middleware/    auth, errorHandler, notFound, validate, rateLimit
-    utils/         ApiError, asyncHandler, auth, cache, dateUtils, generatePnr
-  tests/           setup, helpers, auth, trains, bookings, cache, ai, dateUtils
-  scripts/         concurrencyTest.js, benchmark.js
+    utils/         ApiError, asyncHandler, auth, cache, dateUtils, generatePnr, trainRoute
+    migrations/    routeStops
+  tests/           setup, helpers, auth, trains, trainRoutes, bookings, cache, ai, dateUtils
+  scripts/         concurrencyTest.js, benchmark.js, migrate.js
   seed.js
 client/
   src/
@@ -170,9 +171,14 @@ client/
 
 ## Data models
 
-**Train**: `trainNumber` (5 digits, unique), `name`, `source`, `destination` (must differ), `departureTime`/`arrivalTime` (HH:mm), `runningDays` (Mon–Sun, no repeats), `classes[]` of `{ type: SL|3A|2A, totalSeats: 1–500, fare }` (no repeated type), `isActive`.
+**Train**: `trainNumber` (5 digits, unique), `name`, `runningDays` (Mon–Sun, no repeats, counted on the day the train leaves its first stop), `classes[]` of `{ type: SL|3A|2A, totalSeats: 1–500, fare }` (no repeated type), `isActive`, and its route:
 
-**SeatInventory**: one live seat counter per train + journey date + class. A **unique compound index** on `{ train, journeyDate, classType }` guarantees there is never more than one counter to book from. It is created lazily on the first booking for that date.
+- `stops[]`, in order: `{ station, arrivalTime, departureTime, dayOffset, fares: { SL, 3A, 2A } }`. The first stop has only a departure and the last only an arrival. `dayOffset` is the day of the arrival counted from the origin day (0, 1, 2…), so multi-day trains and halts across midnight are exact. `fares` are **cumulative from the first stop** and configured per stop, so the fare between any two stops is the difference (not a share of the distance). The model checks that times and fares increase and that no station repeats.
+- `source`, `destination`, `departureTime`, `arrivalTime` and each class's `fare` summarise the first and last stop. A train can be created either way: the simple way (these fields only, which becomes a two-stop route) or with `stops` (these fields are then derived). So search, the admin form and older API clients keep working. On a train with intermediate stops, the summary can't be changed directly, and the stations can't change while it has upcoming bookings.
+
+**Station**: `name` (unique, case-insensitive), `code`, `city`, `minTransferMinutes` (default 30). A city can have several terminals (KSR Bengaluru and Yesvantpur are both in Bengaluru). Changing trains is only possible at the same station. A station name with no record counts as its own city.
+
+**SeatInventory**: one live seat counter per train + journey date + class, holding **`legs[]`**: the seats still free between each pair of consecutive stops. A booking from stop *a* to stop *b* checks and takes seats on legs *a…b−1* in **one atomic update of one document**, so a seat freed when someone gets off can be sold again from there on, and the no-overbooking guarantee is the same as with a single counter. A **unique compound index** on `{ train, journeyDate, classType }` guarantees there is never more than one counter to book from. It is created lazily on the first booking for that date.
 
 **User**: `name`, `email` (unique, stored lowercase), `passwordHash` (bcrypt, never returned by the API), `role` (`user` or `admin`).
 
@@ -339,11 +345,15 @@ cd railbook-mern
 cd server
 cp .env.example .env      # then set JWT_SECRET (openssl rand -hex 48); add GROQ_API_KEY for AI search
 npm install
-npm run seed              # loads 10 sample trains, clears bookings, creates the demo accounts
+npm run seed              # loads sample trains and stations, clears bookings, creates the demo accounts
 
 cd ../client
 npm install
 ```
+
+**Sample data.** The seed loads 10 trains inspired by real routes (approximate timings and fares) and a **SIMULATED** Bengaluru → Udaipur network: 9 trains with intermediate stops between 14 real stations, with **invented** timetables, fares and seat counts. It is built to give journey search real choices: an expensive direct train, cheaper routes with changes, trains that run on different days, and two terminals in one city.
+
+**Upgrading an existing database:** `npm run migrate` gives older trains their two stops and turns old seat counters into per-leg counters. It is safe to re-run. The server refuses to start while any data is still in the old format.
 
 **Demo accounts** (created by the seed; change them with the `SEED_*` variables in `.env`):
 
@@ -385,7 +395,7 @@ To try it: search **Delhi → Mumbai** for a Saturday (the daily Rajdhani and th
 
 ```bash
 cd server
-npm test                 # 74 tests: in-memory MongoDB, fake Redis, mocked AI model (no real services, no API cost)
+npm test                 # 102 tests: in-memory MongoDB, fake Redis, mocked AI model (no real services, no API cost)
 npm run concurrency      # needs the API running; proves no overbooking (uses a temporary signed-in user)
 npm run bench            # needs the API running; p50/p95/p99 latency per operation + throughput
 ```
@@ -419,7 +429,7 @@ search → Book redirects to login → wrong password → login returns to the b
 - **Sessions can't be revoked early:** logout deletes the cookie, but a copied token stays valid until it expires (7 days for passengers, 8 hours for admins). Short-lived access tokens with refresh tokens, or a server-side session store, would fix this.
 - **No password reset, email verification or account settings** yet; admins can only be added through the seed script.
 - **No waitlist, RAC or payments.** A sold-out class simply cannot be booked.
-- **One source and destination per train:** no intermediate stations or partial-route bookings.
+- **Whole-route bookings only (for now):** trains have intermediate stops and seats are counted per leg, but a booking still covers a train's first to last stop. Journey search with connections and partial-route booking are being built on this foundation.
 - **Seats are counted, not assigned:** no coach/berth numbers or berth preferences.
 - **Changing a class's total seats** affects only dates with no bookings yet. Existing seat counters keep their numbers.
 - **Cancellation** refunds all passengers at once; there are no partial cancellations or cancellation charges.
