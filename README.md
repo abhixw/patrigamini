@@ -187,7 +187,14 @@ npm run concurrency:journeys    # 30 journeys at once for 5 seats (API must be r
 
 ## AI development experience
 
-I used **Code0** for the server setup, the error handling and its tests, and tried it on one large task:
+**My approach: understand first, then use AI.**
+
+1. **Understand.** Before coding, I worked out what problem to solve, what to build and how the main parts should work, such as the booking flow and the database. I did the same before adding the route planner: first the requirements and the plan, then the code.
+2. **Start with Code0.** I used it for the server setup and the error handling, one small task at a time.
+3. **Switch when it slowed down.** When I gave Code0 all the remaining features at once, it ran for about 2h45m without changing a file. I stopped it and moved to Claude Code, which built and tested most of the remaining features: booking, login, admin portal, caching, AI search and the journey planner.
+4. **Come back to Code0 for a small task.** Later I used it again to write the error handling tests.
+
+### Where I used Code0
 
 | # | Activity | How Code0 helped | What I verified and changed | Outcome |
 |---|---|---|---|---|
@@ -196,9 +203,7 @@ I used **Code0** for the server setup, the error handling and its tests, and tri
 | 3 | Building all remaining features in one request | It did not: it ran for about 2h45m without changing a file | Checked the files and git log, then stopped it | Learned to give it small, specific tasks |
 | 4 | Tests for error handling | Wrote `errorHandler.test.js`: an unknown URL returns 404 and malformed JSON returns 400 | It had also removed almost every route from `app.js`, while [its summary](docs/screenshots/code0-error-tests.png) reported only its own 2 passing tests. The full test suite showed 115 failures, so the tests were kept and `app.js` was restored | All 318 tests pass |
 
-**Other AI tool:** I used Claude Code to build and test the remaining features: booking, login, admin portal, caching, AI search and the journey planner.
-
-**What I learned:** AI tools are fast at boilerplate but can be confidently wrong, so every change needs a review and a test.
+**What I learned:** AI works best when I already know what I want and how it should work. It is fast, but it can be confidently wrong, so every change needs a review and a test.
 
 ## Known limitations
 
