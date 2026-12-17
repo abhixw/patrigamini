@@ -8,6 +8,23 @@ The core problem it solves is **booking seats safely when many people book at on
 
 ![Search results](docs/screenshots/02-search-results.png)
 
+
+## AI-assisted development
+
+I used two AI tools. CodeZero (Frigga Labs) was used for the initial server setup and the
+error-handling layer; after it proved unreliable for larger tasks, I used Claude Code to
+implement the remaining features. I reviewed, tested and verified all of it myself.
+
+| # | Activity | Tool | What happened | What I verified / changed |
+|---|----------|------|---------------|---------------------------|
+| 1 | Express + MongoDB setup | CodeZero | Generated package.json, db.js, app.js, server.js. Skipped the plan I asked for; server.js never loaded dotenv, had a stray export; db.js called process.exit. Its suggested fix was wrong. | Fixed all four by hand; confirmed /api/health returns 200. |
+| 2 | Central error handling | CodeZero | First plan put files in the wrong folder; one diff would have crashed the server (app.use given path strings). I cancelled it with a reason and the retry was correct. Its errorHandler leaked err.message on 500s, and its own test script couldn't detect failures. | Rewrote the 500 branch, added malformed-JSON handling, verified with curl (404, 400, 200). |
+| 3 | Large multi-task run | CodeZero | Asked it to implement all remaining tasks at once. It showed "working" for ~2h45m with no file changes and no error. | Checked the files and git log myself, stopped it, and switched tools. |
+| 4 | Remaining backend + frontend | Claude Code | Implemented booking, search, cancellation, admin, React client, tests. | Ran 36 Jest tests; removed the atomic seat check to confirm the overbooking tests fail; ran the concurrency script (10 requests, 2 seats, exactly 2 succeed); clicked through every flow. |
+| 5 | Debugging: server crash on start | Me + Claude Code | EADDRINUSE on port 5000. lsof showed macOS AirPlay Receiver (ControlCenter) owns it. | Moved the API to 5050 in .env, .env.example and server.js. |
+
+**What I learned:** AI tools are fast at boilerplate but confidently produce broken code;
+every change needed review, and tests were the only reliable way to know it worked.
 ---
 
 ## Features
@@ -257,22 +274,7 @@ search → results → book (1–6 passengers, validation) → confirmation → 
 | ![Mobile results](docs/screenshots/12-mobile-results.png) | ![Mobile booking](docs/screenshots/13-mobile-booking-form.png) |
 
 
-## AI-assisted development
 
-I used two AI tools. CodeZero (Frigga Labs) was used for the initial server setup and the
-error-handling layer; after it proved unreliable for larger tasks, I used Claude Code to
-implement the remaining features. I reviewed, tested and verified all of it myself.
-
-| # | Activity | Tool | What happened | What I verified / changed |
-|---|----------|------|---------------|---------------------------|
-| 1 | Express + MongoDB setup | CodeZero | Generated package.json, db.js, app.js, server.js. Skipped the plan I asked for; server.js never loaded dotenv, had a stray export; db.js called process.exit. Its suggested fix was wrong. | Fixed all four by hand; confirmed /api/health returns 200. |
-| 2 | Central error handling | CodeZero | First plan put files in the wrong folder; one diff would have crashed the server (app.use given path strings). I cancelled it with a reason and the retry was correct. Its errorHandler leaked err.message on 500s, and its own test script couldn't detect failures. | Rewrote the 500 branch, added malformed-JSON handling, verified with curl (404, 400, 200). |
-| 3 | Large multi-task run | CodeZero | Asked it to implement all remaining tasks at once. It showed "working" for ~2h45m with no file changes and no error. | Checked the files and git log myself, stopped it, and switched tools. |
-| 4 | Remaining backend + frontend | Claude Code | Implemented booking, search, cancellation, admin, React client, tests. | Ran 36 Jest tests; removed the atomic seat check to confirm the overbooking tests fail; ran the concurrency script (10 requests, 2 seats, exactly 2 succeed); clicked through every flow. |
-| 5 | Debugging: server crash on start | Me + Claude Code | EADDRINUSE on port 5000. lsof showed macOS AirPlay Receiver (ControlCenter) owns it. | Moved the API to 5050 in .env, .env.example and server.js. |
-
-**What I learned:** AI tools are fast at boilerplate but confidently produce broken code;
-every change needed review, and tests were the only reliable way to know it worked.
 
 ## Known limitations and future improvements
 
