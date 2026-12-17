@@ -1,4 +1,4 @@
-# 🚆 Patrigamini
+# Patrigamini
 
 **No direct train? Patrigamini finds the best way to get there, and books the whole trip in one step.**
 
@@ -7,6 +7,7 @@
 ![React](https://img.shields.io/badge/React_19-20232A?logo=react&logoColor=61DAFB)
 ![Node.js](https://img.shields.io/badge/Node.js-5FA04E?logo=nodedotjs&logoColor=white)
 ![Redis](https://img.shields.io/badge/Redis-FF4438?logo=redis&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)
 ![Tests](https://img.shields.io/badge/tests-319_passing-brightgreen)
 
 Patrigamini is a low-latency train reservation platform built with the MERN stack. It has a route planner based on Dijkstra's algorithm, AI search in plain English, and bookings that never sell the same seat twice.
@@ -45,7 +46,7 @@ The route with a change runs every day, and it is cheaper and faster too. Both t
 
 ## What makes it special
 
-### 🧭 1. Smart route planner (Dijkstra's algorithm)
+### 1. Smart route planner (Dijkstra's algorithm)
 
 Dijkstra's algorithm usually finds the shortest distance on a map. Here, the "distance" is what a passenger really cares about:
 
@@ -61,7 +62,7 @@ Dijkstra's algorithm usually finds the shortest distance on a map. Here, the "di
 - **It gives alternatives.** Yen's algorithm finds the next-best routes, not just one answer.
 - **Its answers are verified.** On 150 random networks, tests compare it with a brute-force check of every possible route, and the results match.
 
-### ⚡ 2. Low latency
+### 2. Low latency
 
 I measured first, then removed what was slow:
 
@@ -75,7 +76,7 @@ Redis keeps repeated searches in memory and is refreshed after every booking, so
 
 <sub>Median server times on one laptop with a local database. Over the internet, network time is added. Run `npm run bench` to repeat the test.</sub>
 
-### 🤖 3. AI search
+### 3. AI search
 
 Type a sentence instead of filling in a form:
 
@@ -83,13 +84,13 @@ Type a sentence instead of filling in a form:
 
 The AI (an open model on Groq) turns it into stations, date, class, passengers and preferences, and knows that Bangalore means Bengaluru. **The AI only fills in the search.** Every value is checked by the server, and routes, fares and seats always come from the algorithm and the database, so the AI can't invent a train.
 
-### 🔒 4. Safe booking
+### 4. Safe booking
 
 - **The last seat is sold once.** Checking and taking a seat is a single database step. In a test, 10 people tried to book 2 seats at the same moment, and exactly 2 succeeded.
 - **All trains or none.** A trip with changes is one MongoDB transaction. In a test, 30 trips competed for 5 seats: 5 were booked, and the other 25 held no seats.
 - **No double cancellation.** Cancelling the same trip several times at once returns its seats only once.
 
-### 👥 5. Two complete portals
+### 5. Two complete portals
 
 | Passengers | Admins |
 |---|---|
@@ -124,6 +125,7 @@ Passwords are hashed with bcrypt, sessions use secure httpOnly cookies, and pass
 | Backend | Node.js, Express, express-validator, JWT, bcrypt |
 | Database | MongoDB, Mongoose |
 | Speed and AI (optional) | Redis, Groq API |
+| Deployment | Docker, Docker Compose |
 | Testing | Jest, Supertest, Postman |
 
 ## Architecture
@@ -173,6 +175,18 @@ cd client && npm run dev      # terminal 2: app on http://localhost:5173
 | Admin | http://localhost:5173/admin/login | `admin@patrigamini.com` | `Admin@1234` |
 
 Try **Delhi → Mumbai**, or **Udaipur → Bengaluru** (and back) for journeys with changes. Trains numbered 065xx are **simulated** and labelled so in the planner: their timetables and fares are invented.
+
+## Run with Docker
+
+Docker Compose starts the app, MongoDB (as a replica set) and Redis together, so you don't need to install Node.js, MongoDB or Redis. Run this in the project folder:
+
+```bash
+echo "JWT_SECRET=$(openssl rand -hex 48)" > .env    # add GROQ_API_KEY=... for AI search
+docker compose up --build -d --wait
+docker compose exec app node seed.js                # sample data and demo accounts
+```
+
+Open **http://localhost:5050** in Chrome or Firefox (Safari doesn't keep the login without HTTPS). Use the demo accounts above. `docker compose down` stops everything and keeps the data.
 
 ## Testing
 

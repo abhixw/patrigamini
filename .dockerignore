@@ -1,0 +1,12 @@
+# Secrets must never end up in an image
+**/.env
+**/.env.*
+
+**/node_modules
+**/dist
+**/coverage
+**/.DS_Store
+.git
+docs
+server/tests
+README.md

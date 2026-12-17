@@ -1,0 +1,43 @@
+# The app with its own MongoDB and Redis. See "Run with Docker" in the README.
+# Needs JWT_SECRET in a .env file next to this one; GROQ_API_KEY is optional (AI search).
+services:
+  app:
+    build: .
+    ports:
+      - "5050:5050"
+    environment:
+      PORT: 5050
+      MONGO_URI: mongodb://mongo:27017/patrigamini?replicaSet=rs0
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env, see the README}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    restart: unless-stopped
+
+  # A one-node replica set, because booking several trains in one step uses transactions.
+  # The health check creates the replica set the first time, and passes once it accepts writes.
+  mongo:
+    image: mongo:7
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - "try { rs.status() } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongo:27017' }] }) } quit(db.hello().isWritablePrimary ? 0 : 1)"
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+
+volumes:
+  mongo-data:
