@@ -74,7 +74,7 @@ cd client && npm run dev      # terminal 2: app on http://localhost:5173
 | Passenger | http://localhost:5173/login | `demo@patrigamini.com` | `Demo@1234` |
 | Admin | http://localhost:5173/admin/login | `admin@patrigamini.com` | `Admin@1234` |
 
-Try **Delhi → Mumbai**, or **Bengaluru → Udaipur** for journeys with changes. Trains numbered 065xx are **simulated**: their timetables and fares are invented.
+Try **Delhi → Mumbai**, or **Bengaluru → Udaipur** for journeys with changes. Trains numbered 065xx are **simulated** and labelled so in the planner: their timetables and fares are invented.
 
 ## Testing
 

@@ -108,6 +108,7 @@ export default function JourneyCard({ journey, passengers = 1, badges = [] }) {
             <div className="journey-leg">
               <div className="journey-leg-train">
                 <span className="train-number">{segment.trainNumber}</span>
+                {segment.trainNumber.startsWith('065') && <span className="badge badge-muted">Simulated</span>}
                 <span className="journey-leg-name">{segment.trainName}</span>
                 <span className="meta">{CLASS_LABELS[segment.classType] || segment.classType}</span>
               </div>
