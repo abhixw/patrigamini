@@ -54,7 +54,7 @@ export default function PassengerChart() {
             {formatJourneyDate(date)}
           </p>
           <div className="table-wrap">
-            <table>
+            <table className="table-stack">
               <thead>
                 <tr>
                   <th scope="col">#</th>
@@ -72,18 +72,18 @@ export default function PassengerChart() {
               <tbody>
                 {rows.map(({ booking, passenger, key }, i) => (
                   <tr key={key}>
-                    <td>{i + 1}</td>
-                    <td>{booking.pnr}</td>
-                    <td>{passenger.name}</td>
-                    <td>{passenger.age}</td>
-                    <td>{passenger.gender}</td>
-                    <td>{booking.classType}</td>
-                    <td>{booking.contactPhone}</td>
-                    <td>{booking.user ? booking.user.email : '—'}</td>
-                    <td>
+                    <td data-label="#">{i + 1}</td>
+                    <td data-label="PNR">{booking.pnr}</td>
+                    <td data-label="Passenger">{passenger.name}</td>
+                    <td data-label="Age">{passenger.age}</td>
+                    <td data-label="Gender">{passenger.gender}</td>
+                    <td data-label="Class">{booking.classType}</td>
+                    <td data-label="Phone">{booking.contactPhone}</td>
+                    <td data-label="Booked by">{booking.user ? booking.user.email : '—'}</td>
+                    <td data-label="Status">
                       <StatusBadge status={booking.status} />
                     </td>
-                    <td>{formatDateTime(booking.createdAt)}</td>
+                    <td data-label="Booked at">{formatDateTime(booking.createdAt)}</td>
                   </tr>
                 ))}
               </tbody>

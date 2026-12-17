@@ -36,7 +36,7 @@ export default function Dashboard() {
           <p className="meta">No confirmed bookings yet.</p>
         ) : (
           <div className="table-wrap">
-            <table>
+            <table className="table-stack">
               <thead>
                 <tr>
                   <th scope="col">#</th>
@@ -49,11 +49,11 @@ export default function Dashboard() {
               <tbody>
                 {stats.topTrains.map((t, i) => (
                   <tr key={t.trainId}>
-                    <td>{i + 1}</td>
-                    <td>{t.trainNumber ? `${t.trainNumber} ${t.name}` : 'Deleted train'}</td>
-                    <td>{t.bookings}</td>
-                    <td>{t.passengers}</td>
-                    <td>{formatFare(t.revenue)}</td>
+                    <td data-label="#">{i + 1}</td>
+                    <td data-label="Train">{t.trainNumber ? `${t.trainNumber} ${t.name}` : 'Deleted train'}</td>
+                    <td data-label="Bookings">{t.bookings}</td>
+                    <td data-label="Passengers">{t.passengers}</td>
+                    <td data-label="Revenue">{formatFare(t.revenue)}</td>
                   </tr>
                 ))}
               </tbody>

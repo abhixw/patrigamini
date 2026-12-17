@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import SearchForm from '../components/SearchForm';
 import AiSearch from '../components/AiSearch';
+import { addDaysIso, todayIso } from '../utils/date';
 
 // Builds the results URL. Passengers, preferred class and the original sentence are optional
 // extras from AI search, carried along so later pages can use them.
@@ -13,9 +14,37 @@ const resultsUrl = ({ from, to, date, passengers, classType, q }) => {
   return `/search?${params}`;
 };
 
+const POPULAR_ROUTES = [
+  ['Delhi', 'Mumbai'],
+  ['Mumbai', 'Delhi'],
+  ['Delhi', 'Kolkata'],
+  ['Jaipur', 'Delhi'],
+  ['Delhi', 'Ahmedabad'],
+  ['Kolkata', 'Ahmedabad'],
+];
+
+const FEATURES = [
+  {
+    title: 'Live seat availability',
+    text: 'See the seats left in every class before you book, updated with every booking.',
+    icon: 'M3 12h4l3 8 4-16 3 8h4',
+  },
+  {
+    title: 'Never overbooked',
+    text: 'Seats are reserved in a single atomic step, so two people can never get the same last seat.',
+    icon: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z',
+  },
+  {
+    title: 'Search in plain English',
+    text: 'Type "Bombay to Delhi this Saturday for 2" and the AI fills in the search for you.',
+    icon: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z',
+  },
+];
+
 export default function Home() {
   const navigate = useNavigate();
   const [prefill, setPrefill] = useState(null);
+  const formRef = useRef(null);
 
   const handlePartial = (result) => {
     // Pre-fill the classic form with whatever the AI understood.
@@ -26,22 +55,68 @@ export default function Home() {
     });
   };
 
+  const pickRoute = (from, to) => {
+    setPrefill({ from, to, date: addDaysIso(todayIso(), 1) });
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
   return (
     <>
-      <section className="hero">
-        <h1>Book your train journey</h1>
-        <p>Search trains between cities, check seat availability and book in seconds.</p>
+      <section className="hero-panel">
+        <div className="hero-copy">
+          <span className="eyebrow">Book up to 120 days ahead</span>
+          <h1>Book your train journey</h1>
+          <p>Search trains between cities, check seat availability and book in seconds.</p>
+        </div>
+        <AiSearch
+          onComplete={(result, q) => navigate(resultsUrl({ ...result, q }))}
+          onPartial={handlePartial}
+        />
+        <p className="divider">
+          <span>or search the classic way</span>
+        </p>
+        <div ref={formRef}>
+          <SearchForm
+            key={JSON.stringify(prefill)}
+            initialValues={prefill || undefined}
+            onSearch={(values) => navigate(resultsUrl(values))}
+          />
+        </div>
       </section>
-      <AiSearch
-        onComplete={(result, q) => navigate(resultsUrl({ ...result, q }))}
-        onPartial={handlePartial}
-      />
-      <p className="divider">or search the classic way</p>
-      <SearchForm
-        key={JSON.stringify(prefill)}
-        initialValues={prefill || undefined}
-        onSearch={(values) => navigate(resultsUrl(values))}
-      />
+
+      <section className="section">
+        <h2>Popular routes</h2>
+        <div className="route-grid">
+          {POPULAR_ROUTES.map(([from, to]) => (
+            <button
+              key={`${from}-${to}`}
+              type="button"
+              className="route-chip"
+              onClick={() => pickRoute(from, to)}
+            >
+              <span>{from}</span>
+              <span className="route-arrow" aria-hidden="true">
+                →
+              </span>
+              <span>{to}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="section feature-grid">
+        {FEATURES.map((f) => (
+          <div key={f.title} className="feature">
+            <span className="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d={f.icon} />
+              </svg>
+            </span>
+            <h3>{f.title}</h3>
+            <p>{f.text}</p>
+          </div>
+        ))}
+      </section>
     </>
   );
 }

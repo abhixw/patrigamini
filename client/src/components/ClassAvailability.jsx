@@ -14,11 +14,13 @@ export default function ClassAvailability({ trainId, date, cls, passengers, pref
 
   return (
     <div className={`class-option ${preferred ? 'preferred' : ''}`}>
-      <strong>
-        {CLASS_LABELS[cls.type] || cls.type}
+      <div className="class-head">
+        <strong>{CLASS_LABELS[cls.type] || cls.type}</strong>
         {preferred && <span className="ai-tag">Your pick</span>}
-      </strong>
-      <span>{formatFare(cls.fare)} per passenger</span>
+      </div>
+      <span className="class-fare">
+        {formatFare(cls.fare)} <small>per passenger</small>
+      </span>
       <span className={seatsClass}>
         {soldOut ? 'Sold out' : `${cls.availableSeats} seats available`}
       </span>

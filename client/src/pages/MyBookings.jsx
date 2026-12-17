@@ -28,7 +28,7 @@ export default function MyBookings() {
   } else {
     content = (
       <div className="table-wrap card">
-        <table>
+        <table className="table-stack">
           <thead>
             <tr>
               <th>PNR</th>
@@ -43,26 +43,27 @@ export default function MyBookings() {
           <tbody>
             {bookings.map((b) => (
               <tr key={b.pnr}>
-                <td>
+                <td data-label="PNR">
                   <Link to={`/pnr?pnr=${b.pnr}`}>{b.pnr}</Link>
                 </td>
-                <td>
+                <td data-label="Train">
+                  {/* One wrapper, so the cell stays one block when the table stacks on phones */}
                   {b.train ? (
-                    <>
+                    <div>
                       {b.train.trainNumber} {b.train.name}
                       <div className="meta">
                         {b.train.source} → {b.train.destination}
                       </div>
-                    </>
+                    </div>
                   ) : (
                     'Train no longer listed'
                   )}
                 </td>
-                <td className="nowrap">{formatJourneyDate(b.journeyDate)}</td>
-                <td>{CLASS_LABELS[b.classType] || b.classType}</td>
-                <td>{b.passengers.length}</td>
-                <td className="nowrap">{formatFare(b.totalFare)}</td>
-                <td>
+                <td data-label="Journey date" className="nowrap">{formatJourneyDate(b.journeyDate)}</td>
+                <td data-label="Class">{CLASS_LABELS[b.classType] || b.classType}</td>
+                <td data-label="Passengers">{b.passengers.length}</td>
+                <td data-label="Fare" className="nowrap">{formatFare(b.totalFare)}</td>
+                <td data-label="Status">
                   <StatusBadge status={b.status} />
                 </td>
               </tr>

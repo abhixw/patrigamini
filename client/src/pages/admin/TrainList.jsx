@@ -54,7 +54,7 @@ export default function TrainList() {
   } else {
     content = (
       <div className="table-wrap">
-        <table>
+        <table className="table-stack">
           <thead>
             <tr>
               <th scope="col">Number</th>
@@ -70,26 +70,28 @@ export default function TrainList() {
           <tbody>
             {trains.map((t) => (
               <tr key={t._id}>
-                <td>{t.trainNumber}</td>
-                <td>{t.name}</td>
-                <td>
+                <td data-label="Number">{t.trainNumber}</td>
+                <td data-label="Name">{t.name}</td>
+                <td data-label="Route">
                   {t.source} → {t.destination}
                 </td>
-                <td>
+                <td data-label="Timing">
                   {t.departureTime} – {t.arrivalTime}
                 </td>
-                <td>{formatRunningDays(t.runningDays)}</td>
-                <td>
-                  {t.classes.map((c) => (
-                    <div key={c.type} className="nowrap">
-                      {c.type}: {c.totalSeats} seats · {formatFare(c.fare)}
-                    </div>
-                  ))}
+                <td data-label="Runs">{formatRunningDays(t.runningDays)}</td>
+                <td data-label="Classes">
+                  <div>
+                    {t.classes.map((c) => (
+                      <div key={c.type} className="nowrap">
+                        {c.type}: {c.totalSeats} seats · {formatFare(c.fare)}
+                      </div>
+                    ))}
+                  </div>
                 </td>
-                <td>
+                <td data-label="Status">
                   <StatusBadge status={t.isActive ? 'ACTIVE' : 'INACTIVE'} />
                 </td>
-                <td>
+                <td data-label="Actions">
                   <div className="actions-cell">
                     <Link to={`/admin/trains/${t._id}/edit`} className="btn btn-small">
                       Edit

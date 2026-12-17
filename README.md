@@ -47,6 +47,11 @@ every change needed review, and tests were the only reliable way to know it work
 - A train with upcoming bookings cannot be deleted (it can be deactivated instead)
 - Passenger chart for any train and date, including which account made each booking
 
+**Design**
+- Responsive on phones, tablets and desktops: the passenger menu folds into a menu button, the admin sidebar becomes a top bar, and data tables turn into stacked cards on small screens
+- Home page with an AI search hero, popular routes and feature highlights; train cards show journey duration and next-day arrival
+- Accessible forms (labels, inline errors read by screen readers), visible focus rings, reduced-motion support
+
 **Engineering**
 - Authentication: bcrypt password hashes, JWT in httpOnly cookies (one per portal), role checks on every protected API route, rate-limited login
 - Atomic seat reservation and cancellation (no overbooking, no double refunds)
@@ -351,7 +356,7 @@ What the tests cover: registration (role can't be set by the client, duplicate e
 
 **Postman:** import `docs/RailBook.postman_collection.json`. Requests save the created train id and PNR into collection variables, so run the collection in order (or `npx newman run docs/RailBook.postman_collection.json`). It has 44 requests and 53 assertions. Run `npm run seed` first: the Auth folder logs in the demo user and the admin, and Postman keeps both cookies for the rest of the run.
 
-**Manual end-to-end:** every flow below was checked in the browser (desktop and a 390px mobile viewport):
+**Manual end-to-end:** every flow below was checked in the browser, and every page was screenshotted at 390px (phone), 768px (tablet) and 1280px (desktop) with no horizontal scrolling:
 search → Book redirects to login → wrong password → login returns to the booking form → book (1–6 passengers, validation) → confirmation → PNR lookup → cancel → My bookings → register a new account (duplicate email rejected) → that account can't see the first user's PNR and is sent to the admin login at `/admin` → passenger account rejected by the admin login → admin login → dashboard → create/edit/delete train (duplicate number and source = destination rejected) → delete blocked by upcoming booking → passenger chart (shows who booked) → admin logout keeps the passenger signed in → `?next=//evil.example.com` is ignored → unknown URL shows 404 page.
 
 ## Screenshots
