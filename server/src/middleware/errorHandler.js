@@ -1,0 +1,43 @@
+const ApiError = require('../utils/ApiError');
+
+const errorHandler = (err, req, res, next) => {
+  let statusCode = 500;
+  let message = 'Internal Server Error';
+  let details = null;
+
+  if (err.name === 'CastError') {
+    statusCode = 400;
+    message = 'Invalid ID';
+    details = [{ path: err.path, value: err.value }];
+  } else if (err.type === 'entity.parse.failed') {
+    statusCode = 400;
+    message = 'Malformed JSON in request body';
+  } else if (err.name === 'ValidationError') {
+    statusCode = 400;
+    message = 'Validation failed';
+    details = Object.values(err.errors).map((e) => ({
+      path: e.path,
+      message: e.message,
+    }));
+  } else if (err.code === 11000) {
+    statusCode = 409;
+    message = 'Duplicate key error';
+    const field = Object.keys(err.keyValue || {}).join(', ');
+    details = [{ path: field, message: `Duplicate value for field: ${field}` }];
+  } else if (err instanceof ApiError) {
+    statusCode = err.statusCode;
+    message = err.message;
+    details = err.details;
+  }
+
+  if (process.env.NODE_ENV !== 'production') {
+    console.error(err.stack);
+  }
+
+  res.status(statusCode).json({
+    success: false,
+    error: { message, details },
+  });
+};
+
+module.exports = errorHandler;
