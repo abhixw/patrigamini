@@ -87,7 +87,7 @@ every change needed review, and tests were the only reliable way to know it work
 - Redis cache for search results, admin stats and AI answers, invalidated on every write; the app keeps working if Redis is down
 - Redis rate limit on the AI endpoint (10 requests per minute per client)
 - Low latency by design and by measurement: one disk flush per booking, single-request pages with prefetch, collation indexes, gzip, `Server-Timing` on every response, and a repeatable benchmark (`npm run bench`)
-- 280 automated tests (Jest, Supertest, in-memory MongoDB, fake Redis, mocked AI model), including a brute-force cross-check of the journey engine on 150 random networks, a concurrency script and two benchmarks (API latency, route search)
+- 300 automated tests (Jest, Supertest, in-memory MongoDB, fake Redis, mocked AI model), including a brute-force cross-check of the journey engine on 150 random networks, a concurrency script and two benchmarks (API latency, route search)
 - Postman collection with 46 requests and 59 assertions, run as both a user and an admin
 
 ## Tech stack
@@ -184,7 +184,7 @@ client/
 
 **User**: `name`, `email` (unique, stored lowercase), `passwordHash` (bcrypt, never returned by the API), `role` (`user` or `admin`).
 
-**Booking**: `pnr` (10 digits, unique), `user` (who booked it), `train`, `journeyDate`, `classType`, `passengers[]` (1–6, each with name, age 1–120 and gender), `totalFare` (calculated on the server), `status` (CONFIRMED/CANCELLED), `contactPhone`, `cancelledAt`.
+**Booking**: `pnr` (10 digits, unique), `user` (who booked it), `train`, `journeyDate` (the day the train leaves its **first** stop; its seat counters are kept per that date), `boardingDate`, `fromStop`/`toStop` and `fromStation`/`toStation` (where the passenger gets on and off; bookings made before partial routes have none of these and cover the whole route), `classType`, `passengers[]` (1–6, each with name, age 1–120 and gender), `totalFare` (calculated on the server), `status` (CONFIRMED/CANCELLED), `contactPhone`, `cancelledAt`.
 
 Journey dates are stored as **midnight UTC** (for example `2026-12-19T00:00:00.000Z`), so a calendar day always maps to the same value whatever the server's time zone is. "Today" is the current date in **India (Asia/Kolkata)**, on both server and client.
 
@@ -212,15 +212,41 @@ All responses are `{ success: true, data }` or `{ success: false, error: { messa
 | POST | `/api/trains` | Admin | Create train | 400 validation, 409 duplicate number |
 | PUT | `/api/trains/:id` | Admin | Update train (partial) | 400, 404, 409 |
 | DELETE | `/api/trains/:id` | Admin | Delete train | 404, 409 upcoming bookings |
-| POST | `/api/bookings` | User | Book seats (the owner is the logged-in user) | 400, 404 train, 409 not enough seats |
+| POST | `/api/bookings` | User | Book seats on one train, the whole route or optional `from`/`to` stations (the owner is the logged-in user) | 400, 404 train, 409 not enough seats |
 | GET | `/api/bookings/mine` | User | My bookings, newest first | |
 | GET | `/api/bookings/pnr/:pnr` | User (own) or Admin | Booking by PNR | 400, 404 (also for another user's PNR) |
 | PATCH | `/api/bookings/pnr/:pnr/cancel` | User (own) or Admin | Cancel booking | 400 past journey, 404, 409 already cancelled |
 | GET | `/api/bookings?trainId=&date=` | Admin | Passenger chart | 400 |
 | GET | `/api/admin/stats` | Admin | Dashboard statistics | |
+| POST | `/api/journeys/search` | Public | Journeys between two stations or cities, direct and with changes: highlights (cheapest, fastest, fewest changes, balanced) and a list per objective. See below | 400, 429 |
+| POST | `/api/journeys/quote` | Public | Re-check a journey of 1–4 train segments against live data: fares, seats, transfer times (never cached) | 400, 404 train, 429 |
+| GET | `/api/stations` | Public | Stations trains call at, with code and city | |
 | POST | `/api/ai/search` | Public | `{ "query": "..." }` → validated `{ from, to, date, passengers, classType, missing, complete }` | 400, 429 rate limit, 502/503 AI unavailable |
 
-Search, availability, stats and AI search responses carry an `X-Cache: HIT | MISS | OFF` header showing whether Redis answered. Every response carries `Server-Timing: app;dur=<ms>` with the server's processing time.
+Search, journey search, availability, stats and AI search responses carry an `X-Cache: HIT | MISS | OFF` header showing whether Redis answered. Every response carries `Server-Timing: app;dur=<ms>` with the server's processing time; a journey search that was computed also reports `timetable`, `seats` and `route` (engine) times.
+
+Journey search request (only `from`, `to` and `date` are required; the rest shows the defaults and limits):
+
+```jsonc
+POST /api/journeys/search
+{
+  "from": "Bengaluru",            // a city (all its stations) or one station
+  "to": "Udaipur",
+  "date": "2026-12-21",           // the day of the first departure
+  "classType": "SL",              // SL | 3A | 2A
+  "passengers": 1,                // 1-6; seats must be free for all of them on every leg
+  "objective": "BALANCED",        // CHEAPEST | FASTEST | FEWEST_CHANGES | BALANCED: which list is "journeys"
+  "maxChanges": 2,                // 0-3
+  "maxWaitMinutes": 360,          // 15-1440, per change
+  "maxDurationMinutes": 4320,     // 60-4320, first departure to last arrival
+  "minTransferMinutes": 0,        // 0-240; each station's own minimum applies anyway
+  "maxBudget": null,              // per passenger
+  "onlyAvailable": true,          // false: also list journeys with a sold-out leg, marked available: false
+  "k": 5                          // journeys per list, 1-10
+}
+```
+
+Each journey has `segments[]` (train, run date, from/to station and stop index, departure and arrival as `{ date, time }`, fare, seats left), `fare` (per passenger), `totalFare`, `durationMinutes`, `changes`, `waits[]` and `available`. `direct[]` lists every direct train, sold out or not. To book one segment, send its `trainId`, its departure date as `journeyDate`, and `from`/`to` to `POST /api/bookings`. Results are cached under the data version, so any booking, cancellation or train change makes them stale at once.
 
 Example booking request:
 
@@ -288,7 +314,9 @@ The Jest suite also checks this (8 parallel requests on 3 seats → exactly 3 su
 
 ## Journey engine: connecting trains
 
-`server/src/journeys/` plans journeys that may need more than one train, such as Bengaluru → Udaipur with no convenient direct train. It is plain JavaScript with no database or HTTP code, so it can be tested on its own and is deterministic: **no AI is involved in calculating routes, fares or times**. (Exposing it through the API and the UI is the next phase. Today the engine and its tests are in place.)
+`server/src/journeys/` plans journeys that may need more than one train, such as Bengaluru → Udaipur with no convenient direct train. It is plain JavaScript with no database or HTTP code, so it can be tested on its own and is deterministic: **no AI is involved in calculating routes, fares or times**. It is served by `POST /api/journeys/search` (see the API reference); the search pages in the React app are the next phase.
+
+**Serving it.** `services/journeyService.js` compiles the timetable from MongoDB once and keeps it in memory. A Redis `timetable-version` counter is bumped on every train change, so every server process rebuilds on its next search; the copy is also rebuilt after 60 s at most, which covers edits made outside the API. Seats for every train run in the search window come from **one** indexed query, then the engine runs. On the seeded data a search takes about 4 ms in the engine and about 2 ms when Redis already has the answer (measured with `Server-Timing` on the local API).
 
 **Model.** The timetable is compiled once into a time-expanded graph for the travel window:
 
@@ -451,7 +479,7 @@ To try it: search **Delhi → Mumbai** for a Saturday (the daily Rajdhani and th
 
 ```bash
 cd server
-npm test                 # 280 tests: in-memory MongoDB, fake Redis, mocked AI model (no real services, no API cost)
+npm test                 # 300 tests: in-memory MongoDB, fake Redis, mocked AI model (no real services, no API cost)
 npm run concurrency      # needs the API running; proves no overbooking (uses a temporary signed-in user)
 npm run bench            # needs the API running; p50/p95/p99 latency per operation + throughput
 npm run bench:routes     # no services needed; journey engine on a generated SIMULATED network
@@ -486,7 +514,7 @@ search → Book redirects to login → wrong password → login returns to the b
 - **Sessions can't be revoked early:** logout deletes the cookie, but a copied token stays valid until it expires (7 days for passengers, 8 hours for admins). Short-lived access tokens with refresh tokens, or a server-side session store, would fix this.
 - **No password reset, email verification or account settings** yet; admins can only be added through the seed script.
 - **No waitlist, RAC or payments.** A sold-out class simply cannot be booked.
-- **Whole-route bookings only (for now):** trains have intermediate stops and seats are counted per leg, but a booking still covers a train's first to last stop. Journey search with connections and partial-route booking are being built on this foundation.
+- **One train per booking (for now):** a booking can cover any stretch of one train (seats are taken only on the legs travelled), and journey search finds connections, but a journey with changes is booked one train at a time. Booking all its trains together, all or nothing, is the next step; it will need MongoDB transactions (a replica set).
 - **Seats are counted, not assigned:** no coach/berth numbers or berth preferences.
 - **Changing a class's total seats** affects only dates with no bookings yet. Existing seat counters keep their numbers.
 - **Cancellation** refunds all passengers at once; there are no partial cancellations or cancellation charges.

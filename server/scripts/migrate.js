@@ -9,7 +9,7 @@ const { invalidateDataStandalone } = require('../src/utils/cache');
 const run = async () => {
   await connectDB();
   const { trains, counters } = await migrateRouteStops();
-  await invalidateDataStandalone(); // cached results were computed from the old shape
+  await invalidateDataStandalone({ timetable: true }); // cached results were computed from the old shape
   console.log(`Route stops: ${trains} train(s) given stops, ${counters} seat counter(s) split into legs.`);
 };
 

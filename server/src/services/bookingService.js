@@ -4,15 +4,14 @@ const ApiError = require('../utils/ApiError');
 const generatePnr = require('../utils/generatePnr');
 const {
   toJourneyDate,
-  getWeekday,
   isPastDate,
   isBeyondDays,
   today,
 } = require('../utils/dateUtils');
 const { BOOKING_WINDOW_DAYS } = require('../config/constants');
 const { invalidateData } = require('../utils/cache');
-const { routeStops, legCount } = require('../utils/trainRoute');
 const { reserveSeats, releaseSeats } = require('./seatService');
+const { resolveSegment } = require('./segmentService');
 
 const MAX_PNR_ATTEMPTS = 3;
 
@@ -60,10 +59,14 @@ const saveWithUniquePnr = async (data) => {
 // user's PNR simply isn't found (404). Returning 403 instead would confirm that the PNR exists.
 const pnrFilter = (pnr, { userId, isAdmin }) => (isAdmin ? { pnr } : { pnr, user: userId });
 
+// journeyDate is the date the passenger boards. from / to (station names) are optional: left
+// out, the booking covers the whole route, as before partial-route booking existed.
 const createBooking = async ({
   userId,
   trainId,
   journeyDate,
+  from,
+  to,
   classType,
   passengers,
   contactPhone,
@@ -79,24 +82,21 @@ const createBooking = async ({
   const train = await Train.findById(trainId);
   if (!train || !train.isActive) throw new ApiError(404, 'Train not found');
 
-  const trainClass = train.classes.find((cls) => cls.type === classType);
-  if (!trainClass) throw new ApiError(400, `Class ${classType} is not available on this train`);
-
-  const weekday = getWeekday(date);
-  if (!train.runningDays.includes(weekday)) {
-    throw new ApiError(400, `This train does not run on ${weekday}`);
-  }
+  // Stations on the route and in order, the class exists, the train runs that day; the fare
+  // and the run date (the day it leaves its first stop) for this stretch.
+  const segment = resolveSegment(train, { boardingDate: date, from, to, classType });
+  const { trainClass, runDate, fromStop, toStop, legs } = segment;
 
   const seats = passengers.length;
-  const inventoryFilter = { train: train._id, journeyDate: date, classType };
-  const legs = legCount(routeStops(train));
+  const inventoryFilter = { train: train._id, journeyDate: runDate, classType };
 
-  // 2. Reserve the seats ATOMICALLY on every leg of the route. The check (seats >= needed on
-  // each leg) and the decrement happen in ONE database operation, so two requests can never
-  // both take the last seat. "Read the count, check it in JS, then save" would let both
-  // requests read the same count before either saves, and the train would be overbooked.
+  // 2. Reserve the seats ATOMICALLY on every leg travelled (fromStop to toStop). The check
+  // (seats >= needed on each leg) and the decrement happen in ONE database operation, so two
+  // requests can never both take the last seat. "Read the count, check it in JS, then save"
+  // would let both requests read the same count before either saves, and the train would be
+  // overbooked. Legs outside the stretch are untouched: those seats stay on sale.
   const reserved = await reserveSeats(
-    { filter: inventoryFilter, legCount: legs, totalSeats: trainClass.totalSeats, from: 0, to: legs, seats },
+    { filter: inventoryFilter, legCount: legs, totalSeats: trainClass.totalSeats, from: fromStop, to: toStop, seats },
     { writeConcern: FAST_WRITE }
   );
   if (!reserved) throw new ApiError(409, 'Not enough seats available');
@@ -109,11 +109,16 @@ const createBooking = async ({
     const booking = await saveWithUniquePnr({
       user: userId,
       train: train._id,
-      journeyDate: date,
+      journeyDate: runDate,
+      boardingDate: date,
+      fromStop,
+      toStop,
+      fromStation: segment.fromStation,
+      toStation: segment.toStation,
       classType,
       passengers: passengers.map(({ name, age, gender }) => ({ name, age, gender })),
       contactPhone,
-      totalFare: trainClass.fare * seats,
+      totalFare: segment.fare * seats,
     });
     // The train is already loaded, so attach its summary instead of querying it again.
     return { ...booking.toJSON(), train: trainSummary(train) };
@@ -122,7 +127,7 @@ const createBooking = async ({
     // (This single-train path also runs on a standalone MongoDB, which has no multi-document
     // transactions, so the compensation is done by hand.)
     await releaseSeats(
-      { filter: inventoryFilter, from: 0, to: legs, seats },
+      { filter: inventoryFilter, from: fromStop, to: toStop, seats },
       { writeConcern: DURABLE_WRITE }
     );
     await invalidateData();
@@ -146,7 +151,15 @@ const cancelBooking = async (pnr, requester) => {
   // With "find, check status, then save", both requests could see CONFIRMED and both would
   // give the seats back, creating seats out of nothing.
   const cancelled = await Booking.findOneAndUpdate(
-    { ...pnrFilter(pnr, requester), status: 'CONFIRMED', journeyDate: { $gte: today() } },
+    {
+      ...pnrFilter(pnr, requester),
+      status: 'CONFIRMED',
+      // Not after the day the passenger boards (older bookings: boards on journeyDate).
+      $or: [
+        { boardingDate: { $gte: today() } },
+        { boardingDate: { $exists: false }, journeyDate: { $gte: today() } },
+      ],
+    },
     { $set: { status: 'CANCELLED', cancelledAt: new Date() } },
     { new: true, writeConcern: FAST_WRITE } // made durable by the seat update below
   );
@@ -159,10 +172,13 @@ const cancelBooking = async (pnr, requester) => {
     throw new ApiError(400, 'Cannot cancel a booking after the journey date');
   }
 
-  // Every leg of the route gets the seats back (the counter knows how many legs it has).
+  // The legs this booking held get the seats back. Older bookings cover the whole route:
+  // every leg from the first (the counter knows how many legs it has).
   await releaseSeats(
     {
       filter: { train: cancelled.train, journeyDate: cancelled.journeyDate, classType: cancelled.classType },
+      from: cancelled.fromStop ?? 0,
+      to: cancelled.toStop ?? null,
       seats: cancelled.passengers.length,
     },
     { writeConcern: DURABLE_WRITE } // last write: flushes the cancellation above with it

@@ -3,6 +3,9 @@ const { getRedis } = require('../config/redis');
 
 const PREFIX = 'patrigamini:';
 const VERSION_KEY = `${PREFIX}data-version`;
+// Bumped only when trains or stations change (not on bookings): tells every server process
+// that its in-memory compiled timetable is out of date.
+const TIMETABLE_VERSION_KEY = `${PREFIX}timetable-version`;
 
 // Runs a Redis command, but never lets a cache problem break a request:
 // if Redis is missing or the command fails, the fallback value is returned instead.
@@ -55,9 +58,25 @@ const rememberData = async (name, ttlSeconds, compute) => {
   return remember(`${name}:v${version}`, ttlSeconds, compute);
 };
 
+// The timetable version: the shared Redis counter plus a counter of this process's own
+// changes, so a change made here is seen at once even without Redis.
+let localTimetableChanges = 0;
+const getTimetableVersion = async () => {
+  const shared = await safely(async (redis) => (await redis.get(TIMETABLE_VERSION_KEY)) || '0', null);
+  return `${shared ?? 'off'}:${localTimetableChanges}`;
+};
+
+// A train or station changed: the compiled timetable must be rebuilt, and every cached answer
+// that depends on trains (searches, journeys, availability) is out of date too.
+const invalidateTimetable = async () => {
+  localTimetableChanges += 1;
+  await Promise.all([safely((redis) => redis.incr(TIMETABLE_VERSION_KEY), null), invalidateData()]);
+};
+
 // For scripts (seed, concurrency test) that change MongoDB directly, outside the server:
-// opens a short-lived connection just to bump the data version.
-const invalidateDataStandalone = async () => {
+// opens a short-lived connection just to bump the data version (and the timetable version,
+// with { timetable: true }).
+const invalidateDataStandalone = async ({ timetable = false } = {}) => {
   if (!process.env.REDIS_URL) return;
   const redis = new Redis(process.env.REDIS_URL, {
     lazyConnect: true,
@@ -67,6 +86,7 @@ const invalidateDataStandalone = async () => {
   try {
     await redis.connect();
     await redis.incr(VERSION_KEY);
+    if (timetable) await redis.incr(TIMETABLE_VERSION_KEY);
   } catch {
     // Redis not running: nothing is cached, so there is nothing to invalidate.
   } finally {
@@ -80,5 +100,7 @@ module.exports = {
   remember,
   rememberData,
   invalidateData,
+  getTimetableVersion,
+  invalidateTimetable,
   invalidateDataStandalone,
 };

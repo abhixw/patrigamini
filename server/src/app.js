@@ -10,6 +10,8 @@ const trainRoutes = require('./routes/trainRoutes');
 const bookingRoutes = require('./routes/bookingRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const aiRoutes = require('./routes/aiRoutes');
+const journeyRoutes = require('./routes/journeyRoutes');
+const { listStations } = require('./controllers/journeyController');
 const { userAuthRouter, adminAuthRouter } = require('./routes/authRoutes');
 const notFound = require('./middleware/notFound');
 const errorHandler = require('./middleware/errorHandler');
@@ -24,7 +26,9 @@ app.use((req, res, next) => {
   const { writeHead } = res;
   res.writeHead = function writeHeadWithTiming(...args) {
     const ms = Number(process.hrtime.bigint() - started) / 1e6;
-    res.setHeader('Server-Timing', `app;desc="Patrigamini API";dur=${ms.toFixed(2)}`);
+    // Handlers may add their own parts (e.g. route;dur=12.3) in res.locals.serverTiming.
+    const parts = [`app;desc="Patrigamini API";dur=${ms.toFixed(2)}`, ...(res.locals.serverTiming || [])];
+    res.setHeader('Server-Timing', parts.join(', '));
     return writeHead.apply(this, args);
   };
   next();
@@ -55,6 +59,8 @@ app.use('/api/trains', trainRoutes);
 app.use('/api/bookings', bookingRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/ai', aiRoutes);
+app.use('/api/journeys', journeyRoutes);
+app.get('/api/stations', listStations);
 
 // Production: serve the built React app from this same server (one origin, no proxy hop).
 // Hashed files in /assets never change, so browsers cache them for a year and never ask

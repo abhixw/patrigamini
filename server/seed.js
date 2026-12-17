@@ -367,7 +367,7 @@ const seed = async () => {
     `Removed ${oldTrains.deletedCount} train(s), ${bookings.deletedCount} booking(s), ` +
       `${inventories.deletedCount} seat inventory record(s).`
   );
-  await invalidateDataStandalone(); // cached searches/stats refer to the old data
+  await invalidateDataStandalone({ timetable: true }); // cached timetable, searches and stats refer to the old data
   console.log(`Inserted ${inserted.length} train(s):`);
   inserted.forEach((t) => console.log(`  ${t.trainNumber}  ${t.name} (${t.source} -> ${t.destination})`));
   console.log(`Inserted ${simulated.length} SIMULATED train(s) (invented timetables and fares):`);

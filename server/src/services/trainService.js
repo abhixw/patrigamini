@@ -3,7 +3,7 @@ const SeatInventory = require('../models/SeatInventory');
 const Booking = require('../models/Booking');
 const ApiError = require('../utils/ApiError');
 const { toJourneyDate, getWeekday, today } = require('../utils/dateUtils');
-const { rememberData, invalidateData } = require('../utils/cache');
+const { rememberData, invalidateTimetable } = require('../utils/cache');
 const { CACHE_TTL } = require('../config/constants');
 const { seatsLeft } = require('../utils/trainRoute');
 
@@ -45,12 +45,18 @@ const getTrainById = async (id) => {
 
 const createTrain = async (data) => {
   const train = await Train.create(pickEditable(data));
-  await invalidateData();
+  await invalidateTimetable();
   return train;
 };
 
+// journeyDate is the day the train leaves its first stop; a passenger boarding further on
+// may travel a day or more later (boardingDate), so either one being upcoming counts.
 const hasUpcomingBookings = (trainId) =>
-  Booking.exists({ train: trainId, status: 'CONFIRMED', journeyDate: { $gte: today() } });
+  Booking.exists({
+    train: trainId,
+    status: 'CONFIRMED',
+    $or: [{ journeyDate: { $gte: today() } }, { boardingDate: { $gte: today() } }],
+  });
 
 const stationSequence = (train) => train.stops.map((stop) => stop.station.toLowerCase()).join('|');
 
@@ -82,7 +88,7 @@ const updateTrain = async (id, data) => {
   if (routeChanged) {
     await SeatInventory.deleteMany({ train: train._id, journeyDate: { $gte: today() } });
   }
-  await invalidateData();
+  await invalidateTimetable();
   return train;
 };
 
@@ -100,7 +106,7 @@ const deleteTrain = async (id) => {
 
   await train.deleteOne();
   await SeatInventory.deleteMany({ train: train._id });
-  await invalidateData();
+  await invalidateTimetable();
   return train;
 };
 
@@ -178,14 +184,16 @@ const searchTrains = async ({ from, to, date }) => {
   return { trains: value, cacheStatus: status };
 };
 
-// Distinct station names of active trains (used by AI search). Cached in Redis.
+// Distinct names of the stations active trains call at, intermediate stops included (used by
+// the search form and AI search). Cached in Redis.
 const getStationNames = async () => {
   const { value } = await rememberData('stations', CACHE_TTL.STATIONS, async () => {
-    const [sources, destinations] = await Promise.all([
+    const [sources, destinations, stops] = await Promise.all([
       Train.distinct('source', { isActive: true }),
       Train.distinct('destination', { isActive: true }),
+      Train.distinct('stops.station', { isActive: true }),
     ]);
-    return [...new Set([...sources, ...destinations])].sort();
+    return [...new Set([...sources, ...destinations, ...stops])].sort();
   });
   return value;
 };

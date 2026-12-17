@@ -7,11 +7,13 @@ const requesterOf = (req) => ({ userId: req.user._id, isAdmin: req.portal === 'a
 const createBooking = asyncHandler(async (req, res) => {
   // Pass only the fields the service needs: totalFare or status from the client are ignored.
   // The owner comes from the session, never from the request body.
-  const { trainId, journeyDate, classType, passengers, contactPhone } = req.body;
+  const { trainId, journeyDate, from, to, classType, passengers, contactPhone } = req.body;
   const booking = await bookingService.createBooking({
     userId: req.user._id,
     trainId,
     journeyDate,
+    from,
+    to,
     classType,
     passengers,
     contactPhone,

@@ -35,7 +35,15 @@ const bookingSchema = new mongoose.Schema(
     // The account that made the booking. Users can only see and cancel their own bookings.
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     train: { type: mongoose.Schema.Types.ObjectId, ref: 'Train', required: true },
+    // The date the train leaves its FIRST stop (its seat counters are kept per run date).
     journeyDate: { type: Date, required: true },
+    // Where and when the passenger gets on and off. Bookings made before partial-route
+    // booking existed have none of these: they cover the whole route, boarding on journeyDate.
+    boardingDate: { type: Date },
+    fromStop: { type: Number, min: 0 },
+    toStop: { type: Number, min: 1 },
+    fromStation: { type: String, trim: true },
+    toStation: { type: String, trim: true },
     classType: { type: String, enum: ['SL', '3A', '2A'], required: true },
     passengers: {
       type: [passengerSchema],
