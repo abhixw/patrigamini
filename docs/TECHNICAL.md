@@ -337,7 +337,7 @@ A journey that returns to a station it already passed is never offered. Getting 
 
 Both rows use the same network and the same queries, and both found the same number of distinct journeys with no Yen safety cap reached. The timetable compiles in about 25 ms and takes 6.1 MB in memory. Greedy found a journey in 27 of the 60 queries (it can dead-end), never the cheapest, with a median fare 9.7% above it. That is why it is only a bound.
 
-**Sample data is simulated.** The Bengaluru → Udaipur trains in `seed.js` (numbers 065xx) and in the test fixtures are made up to exercise the engine; they are labelled SIMULATED and are not real Indian Railways timetables, fares or live availability.
+**Sample data is simulated.** The Bengaluru ↔ Udaipur trains in `seed.js` (numbers 065xx) and in the test fixtures are made up to exercise the engine; they are labelled SIMULATED and are not real Indian Railways timetables, fares or live availability.
 
 ## Authentication and the two portals
 
@@ -406,7 +406,7 @@ cd ../client
 npm install
 ```
 
-**Sample data.** The seed loads 10 trains inspired by real routes (approximate timings and fares) and a **SIMULATED** Bengaluru → Udaipur network: 9 trains with intermediate stops between 14 real stations, with **invented** timetables, fares and seat counts. It is built to give journey search real choices: an expensive direct train, cheaper routes with changes, trains that run on different days, and two terminals in one city.
+**Sample data.** The seed loads 10 trains inspired by real routes (approximate timings and fares) and a **SIMULATED** Bengaluru ↔ Udaipur network: 14 trains with intermediate stops between 14 real stations, with **invented** timetables, fares and seat counts. It is built to give journey search real choices: an expensive direct train, cheaper routes with changes, trains that run on different days, and two terminals in one city.
 
 **Upgrading an existing database:** `npm run migrate` gives older trains their two stops and turns old seat counters into per-leg counters. It is safe to re-run. The server refuses to start while any data is still in the old format.
 

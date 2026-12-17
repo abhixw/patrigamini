@@ -6,13 +6,12 @@ A train reservation platform built with the MERN stack. It finds a way to travel
 
 **1. There is often no direct train.** Many towns, and even cities, have a direct train to a big city only on a few days a week, or none at all. On other days people have to travel through a better-connected city nearby, and work out by themselves which trains connect, how long the wait is and what it all costs. Patrigamini finds these connecting journeys, compares them, and books all the trains in one step.
 
-For example, in the sample data the direct train from Bengaluru to Udaipur runs only on Monday and Thursday:
+For example, in the sample data the direct train from Udaipur to Bengaluru runs only on Wednesday and Saturday, but Ahmedabad is close and has a train to Bengaluru every day:
 
-| Day | Route found | Fare (3A) |
-|---|---|---|
-| Mon, Thu | Direct | ₹3,600 |
-| Tue, Fri, Sun | Change at Ahmedabad | ₹2,300 |
-| Every day | Change at Pune and Vadodara | ₹2,530 |
+| Route from Udaipur | Days | Time | Fare (3A) |
+|---|---|---|---|
+| Direct | Wed, Sat | 37h 40m | ₹3,600 |
+| Change at Ahmedabad | Every day | 32h 30m to 37h | ₹2,300 to ₹2,500 |
 
 **2. Many people book the same seats at once.** Two passengers can never get the same last seat, a journey of several trains is booked completely or not at all, and a cancelled ticket returns its seats exactly once.
 
@@ -86,7 +85,7 @@ cd client && npm run dev      # terminal 2: app on http://localhost:5173
 | Passenger | http://localhost:5173/login | `demo@patrigamini.com` | `Demo@1234` |
 | Admin | http://localhost:5173/admin/login | `admin@patrigamini.com` | `Admin@1234` |
 
-Try **Delhi → Mumbai**, or **Bengaluru → Udaipur** for journeys with changes. Trains numbered 065xx are **simulated** and labelled so in the planner: their timetables and fares are invented.
+Try **Delhi → Mumbai**, or **Udaipur → Bengaluru** (and back) for journeys with changes. Trains numbered 065xx are **simulated** and labelled so in the planner: their timetables and fares are invented.
 
 ## Testing
 

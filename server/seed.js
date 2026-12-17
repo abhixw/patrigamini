@@ -165,7 +165,7 @@ const stations = [
 ];
 
 // ---------------------------------------------------------------------------------------
-// SIMULATED network (Bengaluru -> Udaipur and nearby). Stations are real places; the trains,
+// SIMULATED network (Bengaluru <-> Udaipur and nearby). Stations are real places; the trains,
 // timetables, fares and seat counts are INVENTED for this demo, not real railway data.
 // Each stop: [station, arrival, departure, dayOffset, { class: cumulative fare from origin }].
 // It is laid out so journey search has real choices to make:
@@ -175,6 +175,10 @@ const stations = [
 //  - 06511 reaches Mumbai Central at 17:00 and 06521 leaves Bandra Terminus at 19:00: the same
 //    city but different terminals, so that is NOT a valid connection;
 //  - Mumbai -> Ahmedabad (06523) leaves at 06:20, a long overnight wait after 06511.
+// The other way, Udaipur -> Bengaluru, shows the usual problem of a smaller city:
+//  - the only direct train (06502) runs Wed/Sat;
+//  - Ahmedabad is close, with two trains a day from Udaipur (06532, 06534), and from there a
+//    train to Bengaluru leaves every day (06515 or the faster, dearer 06516).
 // ---------------------------------------------------------------------------------------
 const stop = (station, arrivalTime, departureTime, dayOffset, fares) => ({
   station,
@@ -315,6 +319,80 @@ const simulatedTrains = [
       stop('Ajmer Jn', '01:15', '01:20', 1, { SL: 150, '3A': 400, '2A': 570 }),
       stop('Chittorgarh Jn', '04:30', '04:40', 1, { SL: 260, '3A': 690, '2A': 980 }),
       stop('Udaipur City', '07:00', null, 1, { SL: 330, '3A': 870, '2A': 1230 }),
+    ],
+  },
+  {
+    trainNumber: '06502',
+    name: 'Udaipur Bengaluru Humsafar Express',
+    runningDays: ['Wed', 'Sat'],
+    classes: [{ type: '3A', totalSeats: 48 }],
+    stops: [
+      stop('Udaipur City', null, '15:00', 0, { '3A': 0 }),
+      stop('Ahmedabad', '21:00', '21:20', 0, { '3A': 500 }),
+      stop('Vadodara Jn', '23:00', '23:10', 0, { '3A': 700 }),
+      stop('Pune Jn', '11:30', '11:40', 1, { '3A': 1700 }),
+      stop('Hubballi Jn', '21:00', '21:10', 1, { '3A': 2700 }),
+      stop('KSR Bengaluru', '04:40', null, 2, { '3A': 3600 }),
+    ],
+  },
+  {
+    trainNumber: '06532',
+    name: 'Udaipur Ahmedabad Express',
+    runningDays: DAILY,
+    classes: [
+      { type: 'SL', totalSeats: 72 },
+      { type: '3A', totalSeats: 64 },
+      { type: '2A', totalSeats: 46 },
+    ],
+    stops: [
+      stop('Udaipur City', null, '06:00', 0, { SL: 0, '3A': 0, '2A': 0 }),
+      stop('Ahmedabad', '11:30', null, 0, { SL: 190, '3A': 520, '2A': 740 }),
+    ],
+  },
+  {
+    trainNumber: '06534',
+    name: 'Udaipur Ahmedabad Intercity',
+    runningDays: DAILY,
+    classes: [
+      { type: 'SL', totalSeats: 72 },
+      { type: '3A', totalSeats: 64 },
+    ],
+    stops: [
+      stop('Udaipur City', null, '17:00', 0, { SL: 0, '3A': 0 }),
+      stop('Ahmedabad', '22:30', null, 0, { SL: 170, '3A': 480 }),
+    ],
+  },
+  {
+    trainNumber: '06515',
+    name: 'Ahmedabad Yesvantpur Express',
+    runningDays: ['Mon', 'Tue', 'Thu', 'Fri', 'Sun'],
+    classes: [
+      { type: 'SL', totalSeats: 72 },
+      { type: '3A', totalSeats: 64 },
+    ],
+    stops: [
+      stop('Ahmedabad', null, '14:00', 0, { SL: 0, '3A': 0 }),
+      stop('Vadodara Jn', '15:50', '16:00', 0, { SL: 60, '3A': 150 }),
+      stop('Pune Jn', '02:30', '02:40', 1, { SL: 230, '3A': 600 }),
+      stop('Hubballi Jn', '12:00', '12:10', 1, { SL: 440, '3A': 1150 }),
+      stop('Yesvantpur Jn', '19:00', null, 1, { SL: 680, '3A': 1780 }),
+    ],
+  },
+  {
+    trainNumber: '06516',
+    name: 'Ahmedabad Bengaluru Superfast',
+    runningDays: ['Tue', 'Wed', 'Sat'],
+    classes: [
+      { type: 'SL', totalSeats: 72 },
+      { type: '3A', totalSeats: 64 },
+      { type: '2A', totalSeats: 46 },
+    ],
+    stops: [
+      stop('Ahmedabad', null, '13:00', 0, { SL: 0, '3A': 0, '2A': 0 }),
+      stop('Vadodara Jn', '14:40', '14:45', 0, { SL: 70, '3A': 170, '2A': 240 }),
+      stop('Pune Jn', '23:50', '23:59', 0, { SL: 260, '3A': 680, '2A': 970 }),
+      stop('Hubballi Jn', '08:00', '08:05', 1, { SL: 490, '3A': 1290, '2A': 1830 }),
+      stop('KSR Bengaluru', '14:30', null, 1, { SL: 750, '3A': 1980, '2A': 2800 }),
     ],
   },
 ];
