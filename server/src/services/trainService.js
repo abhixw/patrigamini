@@ -4,6 +4,8 @@ const Booking = require('../models/Booking');
 const ApiError = require('../utils/ApiError');
 const { exactMatchInsensitive } = require('../utils/regex');
 const { toJourneyDate, getWeekday, today } = require('../utils/dateUtils');
+const { rememberData, invalidateData } = require('../utils/cache');
+const { CACHE_TTL } = require('../config/constants');
 
 // Only these fields can be set by a client. Anything else in the body (_id, createdAt, ...)
 // is ignored, which prevents mass assignment.
@@ -38,14 +40,20 @@ const getTrainById = async (id) => {
   return train;
 };
 
-const createTrain = async (data) => Train.create(pickEditable(data));
+const createTrain = async (data) => {
+  const train = await Train.create(pickEditable(data));
+  await invalidateData();
+  return train;
+};
 
 // Load, change, save() instead of findByIdAndUpdate: save() runs ALL validators,
 // including the source != destination hook that relies on "this" being the document.
 const updateTrain = async (id, data) => {
   const train = await getTrainById(id);
   train.set(pickEditable(data));
-  return train.save();
+  await train.save();
+  await invalidateData();
+  return train;
 };
 
 // A train with upcoming confirmed bookings cannot be deleted: those passengers would hold
@@ -67,12 +75,13 @@ const deleteTrain = async (id) => {
 
   await train.deleteOne();
   await SeatInventory.deleteMany({ train: train._id });
+  await invalidateData();
   return train;
 };
 
 // Trains from -> to that run on the date's weekday, with seats left per class.
 // The query params are already validated by searchTrainRules.
-const searchTrains = async ({ from, to, date }) => {
+const findTrainsWithSeats = async ({ from, to, date }) => {
   const journeyDate = toJourneyDate(date);
 
   const trains = await Train.find({
@@ -107,6 +116,29 @@ const searchTrains = async ({ from, to, date }) => {
   }));
 };
 
+// Cached in Redis. The key uses lowercase names so "Delhi" and "DELHI" share one entry.
+// Returns { trains, cacheStatus } where cacheStatus is HIT, MISS or OFF.
+const searchTrains = async ({ from, to, date }) => {
+  const key = `search:${from.trim().toLowerCase()}:${to.trim().toLowerCase()}:${date}`;
+  const { value, status } = await rememberData(key, CACHE_TTL.SEARCH, () =>
+    findTrainsWithSeats({ from, to, date })
+  );
+  return { trains: value, cacheStatus: status };
+};
+
+// Distinct station names of active trains (used by AI search). Cached in Redis.
+const getStationNames = async () => {
+  const { value } = await rememberData('stations', CACHE_TTL.STATIONS, async () => {
+    const [sources, destinations] = await Promise.all([
+      Train.distinct('source', { isActive: true }),
+      Train.distinct('destination', { isActive: true }),
+    ]);
+    return [...new Set([...sources, ...destinations])].sort();
+  });
+  return value;
+};
+
 module.exports = {
   searchTrains,
+  getStationNames,
   listTrains, getTrainById, createTrain, updateTrain, deleteTrain };

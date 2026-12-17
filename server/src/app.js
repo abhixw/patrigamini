@@ -5,8 +5,10 @@ const morgan = require('morgan');
 const trainRoutes = require('./routes/trainRoutes');
 const bookingRoutes = require('./routes/bookingRoutes');
 const adminRoutes = require('./routes/adminRoutes');
+const aiRoutes = require('./routes/aiRoutes');
 const notFound = require('./middleware/notFound');
 const errorHandler = require('./middleware/errorHandler');
+const { getRedis } = require('./config/redis');
 
 const app = express();
 
@@ -19,12 +21,13 @@ if (process.env.NODE_ENV !== 'test') {
 
 // Health route
 app.get('/api/health', (req, res) => {
-  res.json({ success: true, data: { status: 'ok' } });
+  res.json({ success: true, data: { status: 'ok', cache: getRedis() ? 'redis' : 'disabled' } });
 });
 
 app.use('/api/trains', trainRoutes);
 app.use('/api/bookings', bookingRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/ai', aiRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

@@ -2,7 +2,7 @@
 
 A train reservation system built with the MERN stack (MongoDB, Express, React, Node.js).
 
-Passengers search trains between cities, see live seat availability, book tickets for up to 6 people, and check or cancel their booking with a PNR number. Admins manage trains, view passenger charts and see booking statistics.
+Passengers search trains between cities (with a form, or by describing the trip in plain English to an AI search), see live seat availability, book tickets for up to 6 people, and check or cancel their booking with a PNR number. Admins manage trains, view passenger charts and see booking statistics.
 
 The core problem it solves is **booking seats safely when many people book at once**: two passengers can never get the last seat, and a cancelled ticket always returns its seats exactly once.
 
@@ -22,6 +22,7 @@ implement the remaining features. I reviewed, tested and verified all of it myse
 | 3 | Large multi-task run | CodeZero | Asked it to implement all remaining tasks at once. It showed "working" for ~2h45m with no file changes and no error. | Checked the files and git log myself, stopped it, and switched tools. |
 | 4 | Remaining backend + frontend | Claude Code | Implemented booking, search, cancellation, admin, React client, tests. | Ran 36 Jest tests; removed the atomic seat check to confirm the overbooking tests fail; ran the concurrency script (10 requests, 2 seats, exactly 2 succeed); clicked through every flow. |
 | 5 | Debugging: server crash on start | Me + Claude Code | EADDRINUSE on port 5000. lsof showed macOS AirPlay Receiver (ControlCenter) owns it. | Moved the API to 5050 in .env, .env.example and server.js. |
+| 6 | AI search + Redis caching | Claude Code | Added natural-language search (Claude API) and a Redis cache layer with version-based invalidation and a rate limit. | 50 Jest tests (fake Redis + mocked Claude); removed the cache invalidation to confirm the stale-data tests fail; checked X-Cache HIT/MISS on the live server. |
 
 **What I learned:** AI tools are fast at boilerplate but confidently produce broken code;
 every change needed review, and tests were the only reliable way to know it worked.
@@ -35,6 +36,7 @@ every change needed review, and tests were the only reliable way to know it work
 - Book 1–6 passengers with validation on both client and server
 - Booking confirmation with a 10-digit PNR
 - PNR status lookup and cancellation (with confirmation dialog)
+- **AI search:** type "Bombay to Delhi this Saturday for 2 people, 3AC" and get results directly. The preferred class is highlighted and the booking form starts with the right number of passengers
 
 **Admin**
 - Dashboard: trains, bookings, cancellations, revenue, top 5 trains (MongoDB aggregation)
@@ -46,7 +48,9 @@ every change needed review, and tests were the only reliable way to know it work
 - Atomic seat reservation and cancellation (no overbooking, no double refunds)
 - Centralized error handling with one consistent JSON error format
 - Validation at two layers: express-validator on requests, Mongoose on the data
-- 36 automated tests (Jest, Supertest, in-memory MongoDB) and a concurrency script
+- Redis cache for search results, admin stats and AI answers, invalidated on every write; the app keeps working if Redis is down
+- Redis rate limit on the AI endpoint (10 requests per minute per client)
+- 50 automated tests (Jest, Supertest, in-memory MongoDB, fake Redis, mocked Claude) and a concurrency script
 - Postman collection with 28 assertions
 
 ## Tech stack
@@ -56,7 +60,9 @@ every change needed review, and tests were the only reliable way to know it work
 | Frontend | React 19, React Router 7, Axios, Vite, plain CSS (CSS variables) |
 | Backend | Node.js, Express 4, express-validator, Morgan, CORS |
 | Database | MongoDB with Mongoose 8 |
-| Testing | Jest, Supertest, mongodb-memory-server, Postman/Newman |
+| Cache | Redis (ioredis) |
+| AI | Claude API (`@anthropic-ai/sdk`, structured outputs), Claude Opus 5.5 |
+| Testing | Jest, Supertest, mongodb-memory-server, ioredis-mock, Postman/Newman |
 
 ## Architecture
 
@@ -72,9 +78,13 @@ flowchart LR
         Validators --> Controllers
         Controllers --> Services["services (business rules)"]
         Services --> Models["Mongoose models"]
+        Services --> Cache["utils/cache"]
+        Services --> LLM["services/llm"]
         ErrorHandler["central errorHandler"]
     end
     Models --> DB[(MongoDB)]
+    Cache --> Redis[(Redis)]
+    LLM --> Claude["Claude API"]
 ```
 
 The backend is layered so each file has one job:
@@ -92,23 +102,23 @@ The backend is layered so each file has one job:
 server/
   src/
     app.js, server.js
-    config/        db.js, constants.js
+    config/        db.js, redis.js, constants.js
     models/        Train, SeatInventory, Booking
-    validators/    trainValidator, bookingValidator, commonRules
-    controllers/   train, booking, admin
-    services/      trainService, bookingService, adminService
-    routes/        trainRoutes, bookingRoutes, adminRoutes
-    middleware/    errorHandler, notFound, validate
-    utils/         ApiError, asyncHandler, dateUtils, generatePnr, regex
-  tests/           setup, helpers, trains, bookings, dateUtils
+    validators/    trainValidator, bookingValidator, aiValidator, commonRules
+    controllers/   train, booking, admin, ai
+    services/      trainService, bookingService, adminService, aiSearchService, llm
+    routes/        trainRoutes, bookingRoutes, adminRoutes, aiRoutes
+    middleware/    errorHandler, notFound, validate, rateLimit
+    utils/         ApiError, asyncHandler, cache, dateUtils, generatePnr, regex
+  tests/           setup, helpers, trains, bookings, cache, ai, dateUtils
   scripts/         concurrencyTest.js
   seed.js
 client/
   src/
-    api/           client (axios instance), trains, bookings, admin
+    api/           client (axios instance), trains, bookings, admin, ai
     hooks/         useAsync, useStations
     components/    Layout, Field, Loader, ErrorMessage, StatusBadge, ConfirmDialog,
-                   SearchForm, TrainCard, ClassAvailability, PassengerForm,
+                   AiSearch, SearchForm, TrainCard, ClassAvailability, PassengerForm,
                    BookingDetails, TrainForm, AdminNav
     pages/         Home, SearchResults, BookTicket, BookingConfirmation, PnrStatus,
                    NotFound, admin/{Dashboard, TrainList, TrainEditor, PassengerChart}
@@ -142,6 +152,9 @@ All responses are `{ success: true, data }` or `{ success: false, error: { messa
 | PATCH | `/api/bookings/pnr/:pnr/cancel` | Cancel booking | 400 past journey, 404, 409 already cancelled |
 | GET | `/api/bookings?trainId=&date=` | Passenger chart | 400 |
 | GET | `/api/admin/stats` | Dashboard statistics | |
+| POST | `/api/ai/search` | `{ "query": "..." }` → validated `{ from, to, date, passengers, classType, missing, complete }` | 400, 422 not a train search, 429 rate limit, 502/503 AI unavailable |
+
+Search, stats and AI search responses carry an `X-Cache: HIT | MISS | OFF` header showing whether Redis answered.
 
 Example booking request:
 
@@ -207,11 +220,38 @@ PASS: no overbooking.
 
 The Jest suite also checks this (8 parallel requests on 3 seats → exactly 3 succeed). When the `$gte` condition is removed, those tests fail.
 
+## Redis caching
+
+`utils/cache.js` is a read-through cache: look in Redis, otherwise compute from MongoDB and store the result with a TTL.
+
+| What | Key | TTL |
+|------|-----|-----|
+| Train search | `search:<from>:<to>:<date>:v<version>` (lower-cased, so "DELHI" and "delhi" share it) | 60 s |
+| Admin stats | `stats:v<version>` | 30 s |
+| Station list | `stations:v<version>` | 5 min |
+| AI answers | `ai:search:<sha256 of query + today + stations>` | 6 h |
+
+**Invalidation by version number.** Search results contain seat counts, so they must never be stale after a booking. Instead of finding and deleting keys, every data key includes a version number, and every write (booking, cancellation, rollback, train create/update/delete, seed) runs one atomic `INCR` on it. Older entries are simply never read again and expire on their own. The version is read *before* the database query, so a result computed during a write is stored under the old version and is never served afterwards. The TTL only bounds staleness from edits made outside the API (for example in Compass).
+
+**Redis is optional.** Without `REDIS_URL`, or while Redis is down, every cache call falls back to MongoDB (`X-Cache: OFF`) and the app behaves exactly the same. Tests cover both a missing Redis and one whose commands throw.
+
+## AI search
+
+`POST /api/ai/search` sends the user's sentence to Claude (`services/llm.js`) and asks for **structured output** that must match a JSON schema (`from`, `to`, `date`, `passengers`, `classType`). The system prompt gives Claude today's date in India and the list of stations actually served, so it can resolve "this Saturday" and map "Bombay" to Mumbai or "Calcutta" to Kolkata.
+
+- **The model's answer is never trusted as-is.** `aiSearchService.sanitize` checks every field against the same rules as the search form: unknown stations, past or out-of-window dates, more than 6 passengers and unknown classes are dropped and reported in `missing`. The client then runs the normal search, so all seat data comes from MongoDB, never from the model.
+- **Untrusted input.** The query is wrapped in `<request>` tags, and the prompt tells Claude to only extract fields and ignore instructions inside it. It is limited to 200 characters.
+- **Cost control.** Answers are cached in Redis for 6 hours (the key includes today's date, because "tomorrow" changes daily), and the endpoint is rate-limited to 10 requests per minute per client.
+- **Failure handling.** No API key → 503 "AI search is not configured", refusal → 422, timeouts and API errors → 502/503. The UI shows the message and the normal form still works. If the model declines, the server-side fallback (`fallbacks: "default"`) retries on another model.
+- **Partial answers.** If something is missing ("Calcutta to Ahmedabad, sleeper"), the UI says what to add and pre-fills the form with what it understood.
+
 ## Setup
 
 **Prerequisites**
 - Node.js 20.19+ or 22.12+ (required by Vite)
 - MongoDB running locally on `mongodb://127.0.0.1:27017` (for example `brew services start mongodb-community@7.0` on macOS)
+- Optional: Redis on `redis://127.0.0.1:6379` (`brew install redis && brew services start redis`). Without it the app runs uncached.
+- Optional: a Claude API key for AI search (`ANTHROPIC_API_KEY` in `server/.env`). Without it AI search shows a "not configured" message and everything else works.
 
 **Install**
 
@@ -220,7 +260,7 @@ git clone https://github.com/abhixw/railbook-mern.git
 cd railbook-mern
 
 cd server
-cp .env.example .env      # PORT=5050, MONGO_URI=mongodb://127.0.0.1:27017/railbook
+cp .env.example .env      # PORT, MONGO_URI, REDIS_URL; add ANTHROPIC_API_KEY for AI search
 npm install
 npm run seed              # loads 10 sample trains (and clears bookings)
 
@@ -252,11 +292,11 @@ To try it: search **Delhi → Mumbai** for a Saturday (the daily Rajdhani and th
 
 ```bash
 cd server
-npm test                 # 36 tests, uses an in-memory MongoDB (never touches your data)
+npm test                 # 50 tests: in-memory MongoDB, fake Redis, mocked Claude (no real services, no API cost)
 npm run concurrency      # needs the API running; proves no overbooking
 ```
 
-What the tests cover: train CRUD and validation (400/404/409), validators running on update, weekday-aware search, seat decrement, overbooking (sequential and parallel), server-side fare, past and non-running dates, inactive trains, seat rollback when saving fails, PNR lookup, cancellation restoring seats, double cancellation (parallel), passenger chart order, admin stats, date utilities and PNR format.
+What the tests cover: train CRUD and validation (400/404/409), validators running on update, weekday-aware search, seat decrement, overbooking (sequential and parallel), server-side fare, past and non-running dates, inactive trains, seat rollback when saving fails, PNR lookup, cancellation restoring seats, double cancellation (parallel), passenger chart order, admin stats, date utilities and PNR format; cache HIT/MISS, no stale seats after booking/cancel/train edit, app working with Redis missing or failing; AI search field validation, AI answer caching, missing API key (503), refusal (422) and the rate limit (429).
 
 **Postman:** import `docs/RailBook.postman_collection.json`. Requests save the created train id and PNR into collection variables, so run the collection in order (or `npx newman run docs/RailBook.postman_collection.json`). It has 27 requests and 28 assertions.
 
@@ -272,6 +312,7 @@ search → results → book (1–6 passengers, validation) → confirmation → 
 | ![Admin dashboard](docs/screenshots/07-admin-dashboard.png) | ![Delete blocked](docs/screenshots/10-admin-delete-blocked.png) |
 | ![Train form errors](docs/screenshots/09-admin-train-form-error.png) | ![Passenger chart](docs/screenshots/11-admin-passenger-chart.png) |
 | ![Mobile results](docs/screenshots/12-mobile-results.png) | ![Mobile booking](docs/screenshots/13-mobile-booking-form.png) |
+| ![AI search](docs/screenshots/14-ai-search.png) | ![AI search results](docs/screenshots/15-ai-results.png) |
 
 
 
@@ -285,3 +326,4 @@ search → results → book (1–6 passengers, validation) → confirmation → 
 - **Changing a class's total seats** affects only dates with no bookings yet. Existing seat counters keep their numbers.
 - **Cancellation** refunds all passengers at once; there are no partial cancellations or cancellation charges.
 - No transactions: the seat rollback is a compensating update. With a MongoDB replica set this could use a transaction instead.
+- AI search understands one journey per request (no return trips or multi-city), and the rate limit is per IP, so users behind one network share it.

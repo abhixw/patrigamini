@@ -11,6 +11,7 @@ const {
   today,
 } = require('../utils/dateUtils');
 const { BOOKING_WINDOW_DAYS } = require('../config/constants');
+const { invalidateData } = require('../utils/cache');
 
 const MAX_PNR_ATTEMPTS = 3;
 const TRAIN_SUMMARY_FIELDS = 'trainNumber name source destination departureTime arrivalTime';
@@ -85,6 +86,9 @@ const createBooking = async ({ trainId, journeyDate, classType, passengers, cont
   );
   if (!reserved) throw new ApiError(409, 'Not enough seats available');
 
+  // Seat counts changed, so cached search results and stats are now out of date.
+  await invalidateData();
+
   try {
     // 4 + 5. Fare is always calculated on the server; anything the client sent is ignored.
     const booking = await saveWithUniquePnr({
@@ -100,6 +104,7 @@ const createBooking = async ({ trainId, journeyDate, classType, passengers, cont
     // 6. Saving failed after the seats were taken: give them back so they aren't lost.
     // (A standalone MongoDB has no multi-document transactions, so this is done by hand.)
     await SeatInventory.updateOne(inventoryFilter, { $inc: { availableSeats: seats } });
+    await invalidateData();
     throw err;
   }
 };
@@ -134,6 +139,7 @@ const cancelBooking = async (pnr) => {
     { train: cancelled.train, journeyDate: cancelled.journeyDate, classType: cancelled.classType },
     { $inc: { availableSeats: cancelled.passengers.length } }
   );
+  await invalidateData();
 
   return cancelled.populate('train', TRAIN_SUMMARY_FIELDS);
 };

@@ -4,6 +4,7 @@ const connectDB = require('./src/config/db');
 const Train = require('./src/models/Train');
 const Booking = require('./src/models/Booking');
 const SeatInventory = require('./src/models/SeatInventory');
+const { invalidateDataStandalone } = require('./src/utils/cache');
 
 const DAILY = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -155,6 +156,7 @@ const seed = async () => {
     `Removed ${oldTrains.deletedCount} train(s), ${bookings.deletedCount} booking(s), ` +
       `${inventories.deletedCount} seat inventory record(s).`
   );
+  await invalidateDataStandalone(); // cached searches/stats refer to the old data
   console.log(`Inserted ${inserted.length} train(s):`);
   inserted.forEach((t) => console.log(`  ${t.trainNumber}  ${t.name} (${t.source} -> ${t.destination})`));
 };

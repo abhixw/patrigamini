@@ -14,6 +14,10 @@ export default function SearchResults() {
   const to = params.get('to') || '';
   const date = params.get('date') || '';
   const hasQuery = Boolean(from && to && date);
+  // Optional extras from AI search
+  const aiQuery = params.get('q') || '';
+  const passengers = params.get('passengers') || '';
+  const preferredClass = params.get('class') || '';
 
   const { data: trains, error, loading, reload } = useAsync(
     () => (hasQuery ? searchTrains({ from, to, date }) : Promise.resolve([])),
@@ -44,7 +48,13 @@ export default function SearchResults() {
           {formatJourneyDate(date)}
         </p>
         {trains.map((train) => (
-          <TrainCard key={train._id} train={train} date={date} />
+          <TrainCard
+            key={train._id}
+            train={train}
+            date={date}
+            passengers={passengers}
+            preferredClass={preferredClass}
+          />
         ))}
       </>
     );
@@ -53,6 +63,13 @@ export default function SearchResults() {
   return (
     <>
       <h1>Search results</h1>
+      {aiQuery && (
+        <p className="ai-note">
+          <span className="ai-tag">AI</span> Showing results for “{aiQuery}”
+          {passengers && ` · ${passengers} passenger(s)`}
+          {preferredClass && ` · ${preferredClass} preferred`}
+        </p>
+      )}
       {/* key: re-create the form when the URL changes so it shows the current search */}
       <SearchForm
         key={`${from}|${to}|${date}`}

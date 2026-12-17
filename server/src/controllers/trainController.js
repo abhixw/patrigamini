@@ -7,7 +7,8 @@ const listTrains = asyncHandler(async (req, res) => {
 });
 
 const searchTrains = asyncHandler(async (req, res) => {
-  const trains = await trainService.searchTrains(req.query);
+  const { trains, cacheStatus } = await trainService.searchTrains(req.query);
+  res.set('X-Cache', cacheStatus); // lets you see in DevTools/Postman whether Redis answered
   res.json({ success: true, data: trains });
 });
 

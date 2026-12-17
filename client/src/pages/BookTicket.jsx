@@ -32,6 +32,8 @@ export default function BookTicket() {
   const navigate = useNavigate();
   const date = params.get('date') || '';
   const classType = params.get('class') || '';
+  // From AI search: start with that many passenger rows (1-6).
+  const initialRows = Math.min(Math.max(Number(params.get('passengers')) || 1, 1), MAX_PASSENGERS);
 
   const { data: journey, error, loading, reload } = useAsync(
     () => loadJourney(trainId, date, classType),
@@ -41,7 +43,7 @@ export default function BookTicket() {
   // Each row gets a stable key, so removing a row doesn't shift the typed values around.
   const nextKey = useRef(1);
   const newRow = () => ({ ...emptyPassenger(), key: nextKey.current++ });
-  const [passengers, setPassengers] = useState(() => [newRow()]);
+  const [passengers, setPassengers] = useState(() => Array.from({ length: initialRows }, newRow));
   const [contactPhone, setContactPhone] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
   const [submitError, setSubmitError] = useState(null);

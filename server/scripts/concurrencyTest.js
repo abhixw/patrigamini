@@ -9,6 +9,7 @@ const Train = require('../src/models/Train');
 const Booking = require('../src/models/Booking');
 const SeatInventory = require('../src/models/SeatInventory');
 const { today, addDays, getWeekday, formatJourneyDate } = require('../src/utils/dateUtils');
+const { invalidateDataStandalone } = require('../src/utils/cache');
 
 const API_URL = process.env.API_URL || `http://localhost:${process.env.PORT || 5050}/api`;
 const SEATS = 2;
@@ -50,6 +51,7 @@ const run = async () => {
   // Remember the real seat count so it can be put back afterwards, then start from exactly SEATS.
   const original = await SeatInventory.findOne(inventoryFilter).lean();
   await SeatInventory.updateOne(inventoryFilter, { $set: { availableSeats: SEATS } }, { upsert: true });
+  await invalidateDataStandalone();
 
   console.log(
     `Train ${train.trainNumber} ${train.name}, ${classType}, ${formatJourneyDate(date)}: ` +
@@ -80,6 +82,7 @@ const run = async () => {
   } else {
     await SeatInventory.deleteOne(inventoryFilter);
   }
+  await invalidateDataStandalone();
 
   return passed;
 };

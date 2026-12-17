@@ -1,7 +1,9 @@
 const Train = require('../models/Train');
 const Booking = require('../models/Booking');
+const { rememberData } = require('../utils/cache');
+const { CACHE_TTL } = require('../config/constants');
 
-const getStats = async () => {
+const computeStats = async () => {
   // The four queries don't depend on each other, so they run in parallel.
   const [totalTrains, activeTrains, statusGroups, topTrains] = await Promise.all([
     Train.countDocuments(),
@@ -73,6 +75,12 @@ const getStats = async () => {
     totalRevenue: confirmed.revenue || 0,
     topTrains,
   };
+};
+
+// Cached in Redis; any booking, cancellation or train change invalidates it.
+const getStats = async () => {
+  const { value, status } = await rememberData('stats', CACHE_TTL.STATS, computeStats);
+  return { stats: value, cacheStatus: status };
 };
 
 module.exports = { getStats };

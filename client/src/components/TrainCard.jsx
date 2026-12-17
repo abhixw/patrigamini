@@ -1,7 +1,7 @@
 import ClassAvailability from './ClassAvailability';
 import { formatRunningDays } from '../utils/format';
 
-export default function TrainCard({ train, date }) {
+export default function TrainCard({ train, date, passengers, preferredClass }) {
   return (
     <article className="card">
       <div className="train-card-header">
@@ -28,7 +28,14 @@ export default function TrainCard({ train, date }) {
       </div>
       <div className="class-list">
         {train.classes.map((cls) => (
-          <ClassAvailability key={cls.type} trainId={train._id} date={date} cls={cls} />
+          <ClassAvailability
+            key={cls.type}
+            trainId={train._id}
+            date={date}
+            cls={cls}
+            passengers={passengers}
+            preferred={cls.type === preferredClass}
+          />
         ))}
       </div>
     </article>
