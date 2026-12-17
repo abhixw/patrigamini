@@ -1,6 +1,7 @@
 const Train = require('../models/Train');
 const SeatInventory = require('../models/SeatInventory');
 const Booking = require('../models/Booking');
+const Station = require('../models/Station');
 const ApiError = require('../utils/ApiError');
 const { toJourneyDate, getWeekday, today } = require('../utils/dateUtils');
 const { rememberData, invalidateTimetable } = require('../utils/cache');
@@ -184,8 +185,9 @@ const searchTrains = async ({ from, to, date }) => {
   return { trains: value, cacheStatus: status };
 };
 
-// Distinct names of the stations active trains call at, intermediate stops included (used by
-// the search form and AI search). Cached in Redis.
+// Place names a passenger can search for: every station active trains call at (intermediate
+// stops included) and the city of each of those stations ("Bengaluru" covers KSR Bengaluru
+// and Yesvantpur Jn in journey search). Used by the search form and AI search. Cached in Redis.
 const getStationNames = async () => {
   const { value } = await rememberData('stations', CACHE_TTL.STATIONS, async () => {
     const [sources, destinations, stops] = await Promise.all([
@@ -193,7 +195,13 @@ const getStationNames = async () => {
       Train.distinct('destination', { isActive: true }),
       Train.distinct('stops.station', { isActive: true }),
     ]);
-    return [...new Set([...sources, ...destinations, ...stops])].sort();
+    const stations = [...new Set([...sources, ...destinations, ...stops])];
+    const cities = await Station.distinct('city', { name: { $in: stations } }).collation(CASE_INSENSITIVE);
+    const names = new Map();
+    [...stations, ...cities].forEach((name) => {
+      if (!names.has(name.toLowerCase())) names.set(name.toLowerCase(), name);
+    });
+    return [...names.values()].sort();
   });
   return value;
 };

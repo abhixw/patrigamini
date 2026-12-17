@@ -7,6 +7,7 @@ import ErrorMessage from '../components/ErrorMessage';
 import useAsync from '../hooks/useAsync';
 import { forgetAvailability, getAvailability } from '../api/trains';
 import { createBooking } from '../api/bookings';
+import { quoteJourney } from '../api/journeys';
 import { CLASS_LABELS, fieldErrorsFromApi, formatFare, toPhoneDigits } from '../utils/format';
 import { formatJourneyDate } from '../utils/date';
 
@@ -14,7 +15,26 @@ const MAX_PASSENGERS = 6;
 
 // Loads the train and the seats left in the chosen class on the chosen date: one request,
 // usually already prefetched when the "Book" button was pointed at (see api/trains).
-const loadJourney = async (trainId, date, classType) => {
+// For part of a train's route (from and to given, from the journey planner) the live quote
+// gives the fare, seats and times of just that stretch; date is then the day of boarding.
+const loadJourney = async (trainId, date, classType, stretch) => {
+  if (stretch) {
+    const quote = await quoteJourney({ classType, passengers: 1, segments: [{ trainId, date, ...stretch }] });
+    const [segment] = quote.segments;
+    return {
+      train: {
+        trainNumber: segment.trainNumber,
+        name: segment.trainName,
+        source: segment.from.station,
+        destination: segment.to.station,
+        departureTime: segment.departureAt.time,
+        arrivalTime: segment.arrivalAt.time,
+      },
+      arrivalDate: segment.arrivalAt.date,
+      fare: segment.fare,
+      availableSeats: segment.seatsLeft,
+    };
+  }
   const train = await getAvailability(trainId, date);
   const trainClass = train.classes.find((c) => c.type === classType);
   if (!trainClass) throw new Error(`This train has no ${classType} class.`);
@@ -27,6 +47,9 @@ export default function BookTicket() {
   const navigate = useNavigate();
   const date = params.get('date') || '';
   const classType = params.get('class') || '';
+  const from = params.get('from') || '';
+  const to = params.get('to') || '';
+  const stretch = from && to ? { from, to } : null;
   // From AI search: start with that many passenger rows (1-6).
   const initialRows = Math.min(Math.max(Number(params.get('passengers')) || 1, 1), MAX_PASSENGERS);
 
@@ -35,7 +58,7 @@ export default function BookTicket() {
     error,
     loading,
     reload,
-  } = useAsync(() => loadJourney(trainId, date, classType), [trainId, date, classType]);
+  } = useAsync(() => loadJourney(trainId, date, classType, stretch), [trainId, date, classType, from, to]);
 
   // Each row gets a stable key, so removing a row doesn't shift the typed values around.
   const nextKey = useRef(1);
@@ -59,7 +82,7 @@ export default function BookTicket() {
     );
   }
 
-  const { train, fare, availableSeats } = journey;
+  const { train, fare, availableSeats, arrivalDate } = journey;
   const maxPassengers = Math.min(MAX_PASSENGERS, availableSeats);
 
   const updatePassenger = (index, field, value) => {
@@ -85,6 +108,7 @@ export default function BookTicket() {
       const booking = await createBooking({
         trainId,
         journeyDate: date,
+        ...stretch,
         classType,
         contactPhone: contactPhone.trim(),
         passengers: passengers.map((p) => ({
@@ -131,6 +155,7 @@ export default function BookTicket() {
             <dt>Departure / arrival</dt>
             <dd>
               {train.departureTime} / {train.arrivalTime}
+              {arrivalDate && arrivalDate !== date && ` (${formatJourneyDate(arrivalDate)})`}
             </dd>
           </div>
           <div>

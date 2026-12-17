@@ -1,9 +1,16 @@
 import StatusBadge from './StatusBadge';
 import { CLASS_LABELS, formatFare } from '../utils/format';
-import { formatDateTime, formatJourneyDate } from '../utils/date';
+import { bookedStretch } from '../utils/route';
+import { formatDateTime, formatJourneyDate, isoFromApiDate } from '../utils/date';
 
 export default function BookingDetails({ booking }) {
   const { train } = booking;
+  const { from, to, boardingDate } = bookedStretch(booking);
+  // The passenger's own times; bookings from before these were stored use the train's.
+  const departureTime = booking.departureTime || train?.departureTime;
+  const arrivalTime = booking.arrivalTime || train?.arrivalTime;
+  const arrivesLater =
+    booking.arrivalDate && isoFromApiDate(booking.arrivalDate) !== isoFromApiDate(boardingDate);
 
   return (
     <article className="card">
@@ -18,23 +25,24 @@ export default function BookingDetails({ booking }) {
           <dt>Train</dt>
           <dd>{train ? `${train.trainNumber} ${train.name}` : 'Train no longer listed'}</dd>
         </div>
-        {train && (
+        {from && (
           <div>
             <dt>Route</dt>
             <dd>
-              {train.source} → {train.destination}
+              {from} → {to}
             </dd>
           </div>
         )}
         <div>
           <dt>Journey date</dt>
-          <dd>{formatJourneyDate(booking.journeyDate)}</dd>
+          <dd>{formatJourneyDate(boardingDate)}</dd>
         </div>
-        {train && (
+        {departureTime && (
           <div>
             <dt>Departure / arrival</dt>
             <dd>
-              {train.departureTime} / {train.arrivalTime}
+              {departureTime} / {arrivalTime}
+              {arrivesLater && ` (${formatJourneyDate(booking.arrivalDate)})`}
             </dd>
           </div>
         )}

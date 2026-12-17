@@ -214,6 +214,8 @@ describe('Partial-route bookings (one train, between two of its stops)', () => {
       fromStop: 1,
       toStop: 2,
       totalFare: 2 * (400 - 150),
+      departureTime: '09:10',
+      arrivalTime: '14:00',
     });
     expect(formatJourneyDate(res.body.data.boardingDate)).toBe(TOMORROW);
     expect(await legsOf(slow, new Date(TOMORROW))).toEqual([5, 3, 5]);
@@ -262,7 +264,8 @@ describe('Partial-route bookings (one train, between two of its stops)', () => {
     expect(res.status).toBe(201);
     expect(formatJourneyDate(res.body.data.journeyDate)).toBe(runDate);
     expect(formatJourneyDate(res.body.data.boardingDate)).toBe(boardingDate);
-    expect(res.body.data.totalFare).toBe(400 - 100);
+    expect(res.body.data).toMatchObject({ totalFare: 400 - 100, departureTime: '00:10', arrivalTime: '09:30' });
+    expect(formatJourneyDate(res.body.data.arrivalDate)).toBe(boardingDate);
     expect(await legsOf(overnight, new Date(runDate))).toEqual([5, 4, 4]);
 
     // On the run date itself there is no train at Bravo (the day before is not a running day).
@@ -335,8 +338,9 @@ describe('GET /api/stations', () => {
     ]);
   });
 
-  it('includes intermediate stops in the station names used by search and AI', async () => {
+  it('includes intermediate stops and cities in the place names used by search and AI', async () => {
     const res = await request(app).get('/api/trains/stations');
-    expect(res.body.data).toEqual(['Alpha', 'Bravo', 'Charlie', 'Delta']);
+    // Alpha is in the city of Metro; Charlie's city has the same name as the station.
+    expect(res.body.data).toEqual(['Alpha', 'Bravo', 'Charlie', 'Delta', 'Metro']);
   });
 });

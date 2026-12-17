@@ -44,6 +44,10 @@ const bookingSchema = new mongoose.Schema(
     toStop: { type: Number, min: 1 },
     fromStation: { type: String, trim: true },
     toStation: { type: String, trim: true },
+    // The passenger's own times at fromStation and toStation (HH:mm), and the date they arrive.
+    departureTime: { type: String },
+    arrivalTime: { type: String },
+    arrivalDate: { type: Date },
     classType: { type: String, enum: ['SL', '3A', '2A'], required: true },
     passengers: {
       type: [passengerSchema],

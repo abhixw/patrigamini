@@ -22,9 +22,13 @@ describe('AI search', () => {
       date,
       passengers: 2,
       classType: '3A',
+      objective: 'CHEAPEST',
+      maxBudget: 1500,
+      maxChanges: 1,
+      maxWaitHours: 4,
     });
 
-    const res = await aiSearch('Delhi to Bombay on that day, me and my wife, 3AC');
+    const res = await aiSearch('Delhi to Bombay on that day, me and my wife, 3AC, cheapest, under 1500 each, one change, 4h wait max');
 
     expect(res.status).toBe(200);
     expect(res.body.data).toEqual({
@@ -33,6 +37,10 @@ describe('AI search', () => {
       date,
       passengers: 2,
       classType: '3A',
+      objective: 'CHEAPEST',
+      maxBudget: 1500,
+      maxChanges: 1,
+      maxWaitHours: 4,
       missing: [],
       complete: true,
     });
@@ -62,6 +70,10 @@ describe('AI search', () => {
       date: '2020-01-01', // in the past
       passengers: 9, // more than 6
       classType: 'ANY',
+      objective: 'ANY',
+      maxBudget: 0, // not stated
+      maxChanges: 7, // more than 3
+      maxWaitHours: 48, // more than a day
     });
 
     const res = await aiSearch('delhi to chennai on 1 jan 2020 for 9 people');
@@ -73,6 +85,10 @@ describe('AI search', () => {
       date: null,
       passengers: null,
       classType: null,
+      objective: null,
+      maxBudget: null,
+      maxChanges: null,
+      maxWaitHours: null,
       missing: ['to', 'date'],
       complete: false,
     });

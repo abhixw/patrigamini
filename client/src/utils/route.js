@@ -16,6 +16,9 @@ const departureOf = (stop) => (stop.dayOffset || 0) * DAY_MINUTES + toMinutes(st
 export const formatDuration = (minutes) =>
   `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
 
+export const changesText = (changes) =>
+  changes === 0 ? 'Direct' : `${changes} change${changes > 1 ? 's' : ''}`;
+
 // Duration of the whole trip and the day it arrives on (0 = same day, 1 = next day, ...).
 // Trains from before stops existed have only two clock times: an arrival at or before the
 // departure means the next day.
@@ -30,3 +33,11 @@ export const tripTimes = (train) => {
   if (nextDay) minutes += DAY_MINUTES;
   return { minutes, arrivalDay: nextDay ? 1 : 0 };
 };
+
+// Where and when a booked passenger travels. Bookings made before part-route booking existed
+// have no stations of their own: they cover the train's whole route from its journey date.
+export const bookedStretch = (booking) => ({
+  from: booking.fromStation || booking.train?.source,
+  to: booking.toStation || booking.train?.destination,
+  boardingDate: booking.boardingDate || booking.journeyDate,
+});

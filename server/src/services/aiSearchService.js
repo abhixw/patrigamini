@@ -15,6 +15,7 @@ const {
 } = require('../utils/dateUtils');
 
 const CLASS_TYPES = ['SL', '3A', '2A'];
+const OBJECTIVES = ['CHEAPEST', 'FASTEST', 'FEWEST_CHANGES'];
 
 // Model output is never trusted as-is: every field is checked against the same rules as
 // the normal search form. Anything invalid becomes null and is reported as "missing".
@@ -39,12 +40,31 @@ const sanitize = (raw, stations) => {
       : null;
   const classType = CLASS_TYPES.includes(raw.classType) ? raw.classType : null;
 
+  // Journey preferences: optional, so an invalid one is simply dropped (never "missing").
+  const inRange = (value, min, max) => (Number.isInteger(value) && value >= min && value <= max ? value : null);
+  const objective = OBJECTIVES.includes(raw.objective) ? raw.objective : null;
+  const maxBudget = inRange(raw.maxBudget, 1, 1000000);
+  const maxChanges = inRange(raw.maxChanges, 0, 3);
+  const maxWaitHours = inRange(raw.maxWaitHours, 1, 24);
+
   const missing = [];
   if (!from) missing.push('from');
   if (!to) missing.push('to');
   if (!date) missing.push('date');
 
-  return { from, to, date, passengers, classType, missing, complete: missing.length === 0 };
+  return {
+    from,
+    to,
+    date,
+    passengers,
+    classType,
+    objective,
+    maxBudget,
+    maxChanges,
+    maxWaitHours,
+    missing,
+    complete: missing.length === 0,
+  };
 };
 
 // Turns SDK and model errors into API errors the client can show. Most specific first.

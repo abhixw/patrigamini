@@ -6,6 +6,7 @@ import useAsync from '../hooks/useAsync';
 import { getMyBookings } from '../api/bookings';
 import { CLASS_LABELS, formatFare } from '../utils/format';
 import { formatJourneyDate } from '../utils/date';
+import { bookedStretch } from '../utils/route';
 
 export default function MyBookings() {
   const { data: bookings, error, loading, reload } = useAsync(getMyBookings, []);
@@ -41,7 +42,7 @@ export default function MyBookings() {
             </tr>
           </thead>
           <tbody>
-            {bookings.map((b) => (
+            {bookings.map((b) => ({ ...b, ...bookedStretch(b) })).map((b) => (
               <tr key={b.pnr}>
                 <td data-label="PNR">
                   <Link to={`/pnr?pnr=${b.pnr}`}>{b.pnr}</Link>
@@ -52,14 +53,14 @@ export default function MyBookings() {
                     <div>
                       {b.train.trainNumber} {b.train.name}
                       <div className="meta">
-                        {b.train.source} → {b.train.destination}
+                        {b.from} → {b.to}
                       </div>
                     </div>
                   ) : (
                     'Train no longer listed'
                   )}
                 </td>
-                <td data-label="Journey date" className="nowrap">{formatJourneyDate(b.journeyDate)}</td>
+                <td data-label="Journey date" className="nowrap">{formatJourneyDate(b.boardingDate)}</td>
                 <td data-label="Class">{CLASS_LABELS[b.classType] || b.classType}</td>
                 <td data-label="Passengers">{b.passengers.length}</td>
                 <td data-label="Fare" className="nowrap">{formatFare(b.totalFare)}</td>

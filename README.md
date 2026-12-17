@@ -61,11 +61,13 @@ every change needed review, and tests were the only reliable way to know it work
 **Passengers**
 - Search trains by source, destination and date (only trains that run on that weekday are shown)
 - Live seats left per class (SL, 3A, 2A) with fares
+- **Journey planner:** direct trains and journeys with up to 3 changes, between stations or whole cities, ranked as Recommended, Cheapest, Fastest or Fewest changes. Class, passengers, changes, longest wait and budget are settings in the URL, so a search can be shared or bookmarked
+- Book any stretch of a train's route and pay only for that part
 - Book 1–6 passengers with validation on both client and server
 - Register / log in (an account is needed to book; searching is open to everyone)
 - Booking confirmation with a 10-digit PNR
 - **My bookings** page, PNR status lookup and cancellation (with confirmation dialog). Passengers only ever see their own bookings
-- **AI search:** type "Bombay to Delhi this Saturday for 2 people, 3AC" and get results directly. The preferred class is highlighted and the booking form starts with the right number of passengers
+- **AI search:** type "Bombay to Delhi this Saturday for 2 people, 3AC" and get results directly. The preferred class is highlighted and the booking form starts with the right number of passengers. Preferences such as "cheapest", "at most 1 change" or "under 3000 each" set the journey planner
 
 **Admin** (separate portal at `/admin`)
 - Own login page, dark sidebar layout and session; admin accounts cannot be registered, only seeded
@@ -164,7 +166,7 @@ client/
     hooks/         useAsync, useStations
     components/    Layout (passenger portal), AdminLayout (admin portal), RequireAuth,
                    AuthForm, Field, Loader, ErrorMessage, StatusBadge, ConfirmDialog,
-                   AiSearch, SearchForm, TrainCard, ClassAvailability, PassengerForm,
+                   AiSearch, SearchForm, TrainCard, JourneyPlanner, JourneyFilters, JourneyCard, ClassAvailability, PassengerForm,
                    BookingDetails, TrainForm, ResponseTime
     pages/         Home, SearchResults, BookTicket, BookingConfirmation, PnrStatus,
                    MyBookings, Login, Register, NotFound,
@@ -221,7 +223,7 @@ All responses are `{ success: true, data }` or `{ success: false, error: { messa
 | POST | `/api/journeys/search` | Public | Journeys between two stations or cities, direct and with changes: highlights (cheapest, fastest, fewest changes, balanced) and a list per objective. See below | 400, 429 |
 | POST | `/api/journeys/quote` | Public | Re-check a journey of 1–4 train segments against live data: fares, seats, transfer times (never cached) | 400, 404 train, 429 |
 | GET | `/api/stations` | Public | Stations trains call at, with code and city | |
-| POST | `/api/ai/search` | Public | `{ "query": "..." }` → validated `{ from, to, date, passengers, classType, missing, complete }` | 400, 429 rate limit, 502/503 AI unavailable |
+| POST | `/api/ai/search` | Public | `{ "query": "..." }` → validated `{ from, to, date, passengers, classType, objective, maxBudget, maxChanges, maxWaitHours, missing, complete }` | 400, 429 rate limit, 502/503 AI unavailable |
 
 Search, journey search, availability, stats and AI search responses carry an `X-Cache: HIT | MISS | OFF` header showing whether Redis answered. Every response carries `Server-Timing: app;dur=<ms>` with the server's processing time; a journey search that was computed also reports `timetable`, `seats` and `route` (engine) times.
 
@@ -314,7 +316,7 @@ The Jest suite also checks this (8 parallel requests on 3 seats → exactly 3 su
 
 ## Journey engine: connecting trains
 
-`server/src/journeys/` plans journeys that may need more than one train, such as Bengaluru → Udaipur with no convenient direct train. It is plain JavaScript with no database or HTTP code, so it can be tested on its own and is deterministic: **no AI is involved in calculating routes, fares or times**. It is served by `POST /api/journeys/search` (see the API reference); the search pages in the React app are the next phase.
+`server/src/journeys/` plans journeys that may need more than one train, such as Bengaluru → Udaipur with no convenient direct train. It is plain JavaScript with no database or HTTP code, so it can be tested on its own and is deterministic: **no AI is involved in calculating routes, fares or times**. It is served by `POST /api/journeys/search` (see the API reference) and shown by the journey planner on the search results page.
 
 **Serving it.** `services/journeyService.js` compiles the timetable from MongoDB once and keeps it in memory. A Redis `timetable-version` counter is bumped on every train change, so every server process rebuilds on its next search; the copy is also rebuilt after 60 s at most, which covers edits made outside the API. Seats for every train run in the search window come from **one** indexed query, then the engine runs. On the seeded data a search takes about 4 ms in the engine and about 2 ms when Redis already has the answer (measured with `Server-Timing` on the local API).
 
@@ -403,9 +405,9 @@ Both rows use the same network and the same queries, and both found the same num
 
 ## AI search
 
-`POST /api/ai/search` sends the user's sentence to an LLM on **Groq** (`openai/gpt-oss-120b`, in `services/llm.js`) and asks for **strict structured output** that must match a JSON schema (`from`, `to`, `date`, `passengers`, `classType`), with `temperature: 0` for repeatable answers. The system prompt gives the model today's date in India and the list of stations actually served, so it can resolve "this Saturday" and map "Bombay" to Mumbai or "Calcutta" to Kolkata.
+`POST /api/ai/search` sends the user's sentence to an LLM on **Groq** (`openai/gpt-oss-120b`, in `services/llm.js`) and asks for **strict structured output** that must match a JSON schema (`from`, `to`, `date`, `passengers`, `classType`, and the optional preferences `objective`, `maxBudget`, `maxChanges`, `maxWaitHours`), with `temperature: 0` for repeatable answers. The system prompt gives the model today's date in India and the list of stations and cities actually served, so it can resolve "this Saturday" and map "Bombay" to Mumbai or "Calcutta" to Kolkata.
 
-- **The model's answer is never trusted as-is.** `aiSearchService.sanitize` checks every field against the same rules as the search form: unknown stations, past or out-of-window dates, more than 6 passengers and unknown classes are dropped and reported in `missing`. The client then runs the normal search, so all seat data comes from MongoDB, never from the model.
+- **The model's answer is never trusted as-is.** `aiSearchService.sanitize` checks every field against the same rules as the search form: unknown stations, past or out-of-window dates, more than 6 passengers and unknown classes are dropped and reported in `missing`. The client then runs the normal search, so all seat data comes from MongoDB, never from the model. An invalid preference is simply ignored. The model only fills in settings: routes are always calculated by the journey engine.
 - **Untrusted input.** The query is wrapped in `<request>` tags, and the prompt tells the model to only extract fields and ignore instructions inside it. It is limited to 200 characters.
 - **Cost control.** Answers are cached in Redis for 6 hours (the key includes today's date, because "tomorrow" changes daily), and the endpoint is rate-limited to 10 requests per minute per client.
 - **Failure handling.** No API key → 503 "AI search is not configured", invalid answer → 502, timeouts, rate limits and API errors → 502/503. The UI shows the message and the normal form still works.
@@ -504,7 +506,7 @@ search → Book redirects to login → wrong password → login returns to the b
 | ![AI search](docs/screenshots/14-ai-search.png) | ![AI search results](docs/screenshots/15-ai-results.png) |
 | ![Passenger login](docs/screenshots/16-user-login.png) | ![Register](docs/screenshots/17-register.png) |
 | ![My bookings](docs/screenshots/18-my-bookings.png) | ![Admin login](docs/screenshots/19-admin-login.png) |
-| ![Mobile admin portal](docs/screenshots/20-mobile-admin.png) | |
+| ![Mobile admin portal](docs/screenshots/20-mobile-admin.png) | ![Journey planner](docs/screenshots/21-journey-planner.png) |
 
 
 

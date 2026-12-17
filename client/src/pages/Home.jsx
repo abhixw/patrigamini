@@ -4,12 +4,18 @@ import SearchForm from '../components/SearchForm';
 import AiSearch from '../components/AiSearch';
 import { addDaysIso, todayIso } from '../utils/date';
 
-// Builds the results URL. Passengers, preferred class and the original sentence are optional
-// extras from AI search, carried along so later pages can use them.
-const resultsUrl = ({ from, to, date, passengers, classType, q }) => {
+const SORT_FOR_OBJECTIVE = { CHEAPEST: 'cheapest', FASTEST: 'fastest', FEWEST_CHANGES: 'fewest-changes' };
+
+// Builds the results URL. Everything after the date is an optional extra from AI search: the
+// passengers, class and journey planner settings it understood, and the original sentence.
+const resultsUrl = ({ from, to, date, passengers, classType, objective, maxBudget, maxChanges, maxWaitHours, q }) => {
   const params = new URLSearchParams({ from, to, date });
   if (passengers) params.set('passengers', passengers);
   if (classType) params.set('class', classType);
+  if (objective) params.set('sort', SORT_FOR_OBJECTIVE[objective]);
+  if (maxBudget) params.set('budget', maxBudget);
+  if (Number.isInteger(maxChanges)) params.set('changes', maxChanges); // 0 = direct only
+  if (maxWaitHours) params.set('wait', maxWaitHours);
   if (q) params.set('q', q);
   return `/search?${params}`;
 };

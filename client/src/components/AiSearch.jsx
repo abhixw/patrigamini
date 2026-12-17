@@ -5,7 +5,7 @@ import { formatJourneyDate } from '../utils/date';
 
 const EXAMPLES = [
   'Delhi to Mumbai this Saturday for 2 people in 3AC',
-  'Bombay to Delhi tomorrow',
+  'Cheapest way from Bangalore to Udaipur next Monday, at most 2 changes',
   'Calcutta to Ahmedabad next Monday, sleeper',
 ];
 
