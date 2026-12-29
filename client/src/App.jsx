@@ -19,6 +19,7 @@ import NotFound from './pages/NotFound';
 // Passengers (almost every visitor) never download it, so their first page loads faster.
 const AdminLayout = lazy(() => import('./components/AdminLayout'));
 const AdminLogin = lazy(() => import('./pages/admin/AdminLogin'));
+const AdminRegister = lazy(() => import('./pages/admin/AdminRegister'));
 const Dashboard = lazy(() => import('./pages/admin/Dashboard'));
 const TrainList = lazy(() => import('./pages/admin/TrainList'));
 const TrainEditor = lazy(() => import('./pages/admin/TrainEditor'));
@@ -51,6 +52,7 @@ export default function App() {
 
         {/* Admin portal: its own login page and its own layout */}
         <Route path="/admin/login" element={<AdminLogin />} />
+        <Route path="/admin/register" element={<AdminRegister />} />
         <Route
           path="/admin"
           element={

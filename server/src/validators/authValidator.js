@@ -25,9 +25,20 @@ const registerRules = [
     .matches(/\d/).withMessage('Password must contain a number'),
 ];
 
+// The same account rules, plus the invite code that only the server owner hands out.
+const adminRegisterRules = [
+  ...registerRules,
+  body('inviteCode')
+    .isString().withMessage('Admin invite code is required')
+    .bail()
+    .trim()
+    .notEmpty().withMessage('Admin invite code is required')
+    .isLength({ max: 200 }).withMessage('Admin invite code is too long'),
+];
+
 const loginRules = [
   email(),
   body('password').isString().notEmpty().withMessage('Password is required'),
 ];
 
-module.exports = { registerRules, loginRules };
+module.exports = { registerRules, adminRegisterRules, loginRules };

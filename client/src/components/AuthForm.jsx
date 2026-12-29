@@ -6,7 +6,7 @@ import { fieldErrorsFromApi } from '../utils/format';
 const EMAIL_REGEX = /^\S+@\S+\.\S+$/;
 
 // Same rules as the server, checked here first so the visitor gets instant feedback.
-const validate = (values, isRegister) => {
+const validate = (values, isRegister, withInviteCode) => {
   const errors = {};
   if (isRegister) {
     const name = values.name.trim();
@@ -23,14 +23,16 @@ const validate = (values, isRegister) => {
     }
     if (values.confirm !== values.password) errors.confirm = 'Passwords do not match';
   }
+  if (withInviteCode && !values.inviteCode.trim()) errors.inviteCode = 'Admin invite code is required';
   return errors;
 };
 
 // Login and register form, used by the user portal and the admin portal.
-// onSubmit receives { name?, email, password } and throws the API error on failure.
-export default function AuthForm({ mode = 'login', submitLabel, onSubmit, idPrefix = 'auth' }) {
+// onSubmit receives { name?, email, password, inviteCode? } and throws the API error on failure.
+// withInviteCode adds the admin invite code field (admin sign-up only).
+export default function AuthForm({ mode = 'login', submitLabel, onSubmit, idPrefix = 'auth', withInviteCode = false, disabled = false }) {
   const isRegister = mode === 'register';
-  const [values, setValues] = useState({ name: '', email: '', password: '', confirm: '' });
+  const [values, setValues] = useState({ name: '', email: '', password: '', confirm: '', inviteCode: '' });
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -42,20 +44,22 @@ export default function AuthForm({ mode = 'login', submitLabel, onSubmit, idPref
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-    const found = validate(values, isRegister);
+    const found = validate(values, isRegister, withInviteCode);
     setErrors(found);
     setSubmitError(null);
     if (Object.keys(found).length) return;
 
     setSubmitting(true);
     try {
-      const { name, email, password } = values;
-      await onSubmit(isRegister ? { name: name.trim(), email: email.trim(), password } : { email: email.trim(), password });
+      const { name, email, password, inviteCode } = values;
+      const data = isRegister ? { name: name.trim(), email: email.trim(), password } : { email: email.trim(), password };
+      if (withInviteCode) data.inviteCode = inviteCode.trim();
+      await onSubmit(data);
     } catch (err) {
       setErrors(fieldErrorsFromApi(err.details));
       setSubmitError(err);
-      // Never keep a rejected password in the form.
-      setValues((prev) => ({ ...prev, password: '', confirm: '' }));
+      // Never keep a rejected password or invite code in the form.
+      setValues((prev) => ({ ...prev, password: '', confirm: '', inviteCode: '' }));
       setSubmitting(false);
     }
   };
@@ -98,7 +102,18 @@ export default function AuthForm({ mode = 'login', submitLabel, onSubmit, idPref
         </Field>
       )}
 
-      <button type="submit" className="btn btn-primary btn-block" disabled={submitting}>
+      {withInviteCode && (
+        <Field
+          id={id('inviteCode')}
+          label="Admin invite code"
+          error={errors.inviteCode}
+          hint="Given to you by the person who runs this server"
+        >
+          <input type="password" autoComplete="off" value={values.inviteCode} onChange={update('inviteCode')} />
+        </Field>
+      )}
+
+      <button type="submit" className="btn btn-primary btn-block" disabled={submitting || disabled}>
         {submitting ? 'Please wait...' : submitLabel}
       </button>
     </form>

@@ -10,6 +10,19 @@ const register = asyncHandler(async (req, res) => {
   res.status(201).json({ success: true, data: user });
 });
 
+// Admin sign-up: signs the new admin in to the admin portal only.
+const registerAdmin = asyncHandler(async (req, res) => {
+  const { name, email, password, inviteCode } = req.body;
+  const admin = await authService.registerAdmin({ name, email, password, inviteCode });
+  setAuthCookie(res, admin, 'admin');
+  res.status(201).json({ success: true, data: admin });
+});
+
+// Lets the admin sign-up page say up front whether sign-up is on (never reveals the code).
+const adminSignupStatus = (req, res) => {
+  res.json({ success: true, data: { enabled: authService.adminSignupEnabled() } });
+};
+
 // login/logout/me are created per portal: the user portal and the admin portal use the
 // same logic with different cookies and roles.
 const login = (portal) =>
@@ -32,4 +45,4 @@ const me = (portal) =>
     res.json({ success: true, data: user || null });
   });
 
-module.exports = { register, login, logout, me };
+module.exports = { register, registerAdmin, adminSignupStatus, login, logout, me };

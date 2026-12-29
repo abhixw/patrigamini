@@ -1,5 +1,6 @@
 # The app with its own MongoDB and Redis. See "Run with Docker" in the README.
-# Needs JWT_SECRET in a .env file next to this one; GROQ_API_KEY is optional (AI search).
+# Needs JWT_SECRET in a .env file next to this one; GROQ_API_KEY (AI search) and
+# ADMIN_INVITE_CODE (admin sign-up) are optional.
 services:
   app:
     build: .
@@ -11,6 +12,7 @@ services:
       REDIS_URL: redis://redis:6379
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env, see the README}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
+      ADMIN_INVITE_CODE: ${ADMIN_INVITE_CODE:-}
     depends_on:
       mongo:
         condition: service_healthy

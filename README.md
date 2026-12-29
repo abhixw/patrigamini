@@ -94,7 +94,7 @@ The AI (an open model on Groq) turns it into stations, date, class, passengers a
 
 | Passengers | Admins |
 |---|---|
-| Register, log in and search | Separate login and dark dashboard |
+| Register, log in and search | Separate login and dark dashboard; staff sign-up with an invite code |
 | Book 1 to 6 people, with live seats and fares | Bookings, revenue and top trains |
 | PNR status, My bookings and cancellation | Add and edit trains, stop by stop |
 | Works on phone, tablet and desktop | Passenger chart for any train and date |
@@ -173,6 +173,8 @@ cd client && npm run dev      # terminal 2: app on http://localhost:5173
 |---|---|---|---|
 | Passenger | http://localhost:5173/login | `demo@patrigamini.com` | `Demo@1234` |
 | Admin | http://localhost:5173/admin/login | `admin@patrigamini.com` | `Admin@1234` |
+
+New admins can sign up at `/admin/register` with the invite code set in `ADMIN_INVITE_CODE` (see `server/.env.example`). Without it, admin sign-up is off.
 
 Try **Delhi → Mumbai**, or **Udaipur → Bengaluru** (and back) for journeys with changes. Trains numbered 065xx are **simulated** and labelled so in the planner: their timetables and fares are invented.
 

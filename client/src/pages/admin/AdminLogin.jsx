@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { safeNext } from '../../utils/redirect';
 
 // The admin portal has its own login page, outside the passenger site's layout.
-// Admin accounts can't be registered; they are created by the seed script.
+// New admins sign up at /admin/register with the server's invite code.
 export default function AdminLogin() {
   const { admin, loginAdmin } = useAuth();
   const [params] = useSearchParams();
@@ -33,6 +33,9 @@ export default function AdminLogin() {
         {import.meta.env.DEV && (
           <p className="hint auth-demo">Demo admin: admin@patrigamini.com / Admin@1234</p>
         )}
+        <p className="auth-switch">
+          New staff member? <Link to="/admin/register">Create an admin account</Link>
+        </p>
         <p className="auth-switch">
           <Link to="/">← Back to Patrigamini</Link>
         </p>
