@@ -1,4 +1,5 @@
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useEffect, useRef } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 const linkClass = ({ isActive }) => (isActive ? 'admin-link active' : 'admin-link');
@@ -7,6 +8,18 @@ const linkClass = ({ isActive }) => (isActive ? 'admin-link active' : 'admin-lin
 export default function AdminLayout() {
   const { admin, logoutAdmin } = useAuth();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const menuRef = useRef(null);
+
+  // On phones the menu is one row that scrolls sideways: keep the current page's link in view.
+  useEffect(() => {
+    const menu = menuRef.current;
+    const active = menu?.querySelector('.admin-link.active');
+    if (menu && active && menu.scrollWidth > menu.clientWidth) {
+      const offset = active.getBoundingClientRect().left - menu.getBoundingClientRect().left;
+      menu.scrollLeft += offset - (menu.clientWidth - active.offsetWidth) / 2;
+    }
+  }, [pathname]);
 
   const handleLogout = async () => {
     await logoutAdmin();
@@ -23,7 +36,7 @@ export default function AdminLayout() {
           </span>
         </Link>
 
-        <nav aria-label="Admin" className="admin-menu">
+        <nav aria-label="Admin" className="admin-menu" ref={menuRef}>
           <NavLink to="/admin" end className={linkClass}>
             Dashboard
           </NavLink>
@@ -32,6 +45,9 @@ export default function AdminLayout() {
           </NavLink>
           <NavLink to="/admin/bookings" className={linkClass}>
             Passenger chart
+          </NavLink>
+          <NavLink to="/admin/team" className={linkClass}>
+            Admins
           </NavLink>
         </nav>
 

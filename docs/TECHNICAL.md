@@ -138,8 +138,10 @@ All responses are `{ success: true, data }` or `{ success: false, error: { messa
 | POST | `/api/auth/login` | Public | Passenger login (sets `patrigamini_user` cookie) | 400, 401, 429 |
 | POST | `/api/auth/logout` | Public | Clear the passenger session | |
 | GET | `/api/auth/me` | Public | Current passenger, or `null` | |
-| GET | `/api/admin/auth/register` | Public | Whether admin sign-up is on: `{ enabled }` (never the code) | |
-| POST | `/api/admin/auth/register` | Public + invite code | Create an admin account (needs `inviteCode` = `ADMIN_INVITE_CODE`) and log in to the admin portal | 400, 403 sign-up off or wrong code, 409 email in use, 429 |
+| POST | `/api/admin/auth/invite/check` | Public | Check an invite link's token: `{ email, expiresAt }` | 400, 404 not valid or expired, 429 |
+| POST | `/api/admin/auth/invite/accept` | Public | Create the invited admin (`token`, `name`, `password`) and log in to the admin portal | 400, 404 not valid or expired, 409 email in use, 429 |
+| GET | `/api/admin/auth/register` | Public | Whether admin sign-up with the shared code is on: `{ enabled }` (never the code) | |
+| POST | `/api/admin/auth/register` | Public + shared code | Create an admin account (needs `inviteCode` = `ADMIN_INVITE_CODE`) and log in to the admin portal | 400, 403 sign-up off or wrong code, 409 email in use, 429 |
 | POST | `/api/admin/auth/login` | Public | Admin login (sets `patrigamini_admin` cookie) | 400, 401, 429 |
 | POST | `/api/admin/auth/logout` | Public | Clear the admin session | |
 | GET | `/api/admin/auth/me` | Public | Current admin, or `null` | |
@@ -157,6 +159,9 @@ All responses are `{ success: true, data }` or `{ success: false, error: { messa
 | PATCH | `/api/bookings/pnr/:pnr/cancel` | User (own) or Admin | Cancel booking | 400 past journey, 404, 409 already cancelled or part of a journey |
 | GET | `/api/bookings?trainId=&date=` | Admin | Passenger chart | 400 |
 | GET | `/api/admin/stats` | Admin | Dashboard statistics | |
+| GET | `/api/admin/invites` | Admin | The last 100 admin invites with status (PENDING, USED, EXPIRED, REVOKED), never tokens | 401, 403 |
+| POST | `/api/admin/invites` | Admin | Invite an email: returns the invite and its token, once | 400, 401, 403, 409 email has an account |
+| PATCH | `/api/admin/invites/:id/revoke` | Admin | Revoke a pending invite | 401, 403, 404, 409 not pending |
 | POST | `/api/journeys/search` | Public | Journeys between two stations or cities, direct and with changes: highlights (cheapest, fastest, fewest changes, balanced) and a list per objective. See below | 400, 429 |
 | POST | `/api/journeys/quote` | Public | Re-check a journey of 1–4 train segments against live data: fares, seats, transfer times (never cached) | 400, 404 train, 429 |
 | POST | `/api/journeys/book` | User | Book all 2–4 trains of a journey, or none: `{ classType, contactPhone, passengers[], segments: [{ trainId, date, from, to }] }` | 400 trains don't connect, 404 train, 409 a train is full, 503 no transactions |
@@ -355,7 +360,8 @@ Both rows use the same network and the same queries, and both found the same num
 
 - **httpOnly cookies, not localStorage.** Page JavaScript can't read the token, so an XSS bug can't steal it. `SameSite=Lax` stops other sites from sending the cookie with a cross-site POST (CSRF), and `Secure` is on in production.
 - **Passwords** are hashed with bcrypt (cost 10). Login gives the same "Invalid email or password" for an unknown email, a wrong password and the wrong portal, and takes the same time either way (a dummy hash is compared when the email doesn't exist), so it doesn't reveal which emails are registered or which accounts are admins. Login and register are rate-limited to 10 per minute per client.
-- **Admin sign-up needs an invite code.** The passenger sign-up always creates a `user`, whatever the request body says. Admins come from `npm run seed` or from the admin sign-up at `/admin/register`, which only works when the server has `ADMIN_INVITE_CODE` set (16+ characters) and the visitor enters that code. Without the variable, admin sign-up is off. The code is checked first, compared in constant time, so a wrong code gets `403` without revealing whether the email is registered. An existing passenger email is never turned into an admin (`409`).
+- **Admins invite admins with one-time links.** On the Admins page an admin enters an email and gets a link like `/admin/invite#<token>` to send themselves. The token is 32 random bytes; the database stores only its SHA-256 hash, so a database leak doesn't expose pending links. The link works once (the invite is marked used in one atomic update before the account is created, so the same link submitted twice creates one admin), only for that email (taken from the invite, never from the request), and for 48 hours. A new invite for the same email replaces the pending one, and an admin can revoke it. Every unusable link (unknown, used, revoked, expired) gets the same `404` message. The token is after `#`, which browsers never send to a server, and the page posts it in a request body, so it never appears in Vercel, Render or Express logs. An email that already has an account can't be invited, so a passenger is never made an admin.
+- **A shared invite code is a second way in.** The passenger sign-up always creates a `user`, whatever the request body says. Admins come from `npm run seed` or from the admin sign-up at `/admin/register`, which only works when the server has `ADMIN_INVITE_CODE` set (16+ characters) and the visitor enters that code. Without the variable, admin sign-up is off. The code is checked first, compared in constant time, so a wrong code gets `403` without revealing whether the email is registered. An existing passenger email is never turned into an admin (`409`).
 - **Booking ownership is in the query.** A user's PNR lookup and cancel run with `{ pnr, user: <their id> }`, so another user's PNR returns `404`, not `403` (a 403 would confirm the PNR exists). The owner of a new booking always comes from the session, never from the request body.
 - **The client guards are only for convenience.** `RequireUser` / `RequireAdmin` send signed-out visitors to the right login page and back afterwards (`?next=` is checked so it can't redirect to another site). The real protection is the server check on every API call. If a session expires while a page is open, the first `401` makes the app re-check and show the login page.
 
@@ -469,7 +475,7 @@ search → Book redirects to login → wrong password → login returns to the b
 ## Known limitations and future improvements
 
 - **Sessions can't be revoked early:** logout deletes the cookie, but a copied token stays valid until it expires (7 days for passengers, 8 hours for admins). Short-lived access tokens with refresh tokens, or a server-side session store, would fix this.
-- **No password reset, email verification or account settings** yet. Admin sign-up uses one shared invite code: anyone who has it can create an admin, so change it (and redeploy) when staff leave. Per-person invites that expire would be safer.
+- **No password reset, email verification or account settings** yet. Invite links are copied and sent by hand; the server doesn't email them. The optional shared invite code (`ADMIN_INVITE_CODE`) never expires: anyone who has it can create an admin, so leave it unset or change it when staff leave. Admins can't yet be removed or given narrower roles from the portal.
 - **No waitlist, RAC or payments.** A sold-out class simply cannot be booked.
 - **A journey is cancelled as a whole:** dropping one of its trains is not possible, and changing a journey means cancelling it and booking again.
 - **Changing a train's stations** is checked against upcoming bookings just before it is saved. A booking made in that instant could still refer to the old route, so change a route when the train is deactivated.
