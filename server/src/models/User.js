@@ -19,8 +19,7 @@ const userSchema = new mongoose.Schema(
     // Only the bcrypt hash is stored, never the password. select: false keeps it out of
     // every query unless a query explicitly asks for it (only login does).
     passwordHash: { type: String, required: true, select: false },
-    // 'admin' accounts come only from the admin sign-up, which needs the server's
-    // ADMIN_INVITE_CODE, or from the seed script. The passenger sign-up always creates 'user'.
+    // 'admin' accounts can only be created by the seed script, never by registering.
     role: { type: String, enum: ['user', 'admin'], default: 'user' },
   },
   { timestamps: true }

@@ -43,7 +43,6 @@ export function AuthProvider({ children }) {
         setUser(null);
       },
       loginAdmin: async (data) => setAdmin(await authApi.loginAdmin(data)),
-      registerAdmin: async (data) => setAdmin(await authApi.registerAdmin(data)),
       logoutAdmin: async () => {
         await authApi.logoutAdmin().catch(() => {});
         setAdmin(null);

@@ -8,14 +8,13 @@ const email = () =>
     .toLowerCase()
     .isEmail().withMessage('Enter a valid email address');
 
-const name = () =>
+const registerRules = [
   body('name')
     .isString().withMessage('Name is required')
     .bail()
     .trim()
-    .isLength({ min: 2, max: 50 }).withMessage('Name must be 2 to 50 characters');
-
-const newPassword = () =>
+    .isLength({ min: 2, max: 50 }).withMessage('Name must be 2 to 50 characters'),
+  email(),
   body('password')
     .isString().withMessage('Password is required')
     .bail()
@@ -23,19 +22,7 @@ const newPassword = () =>
     .isLength({ min: 8, max: 72 }).withMessage('Password must be 8 to 72 characters')
     .bail()
     .matches(/[A-Za-z]/).withMessage('Password must contain a letter')
-    .matches(/\d/).withMessage('Password must contain a number');
-
-const registerRules = [name(), email(), newPassword()];
-
-// The same account rules, plus the invite code that only the server owner hands out.
-const adminRegisterRules = [
-  ...registerRules,
-  body('inviteCode')
-    .isString().withMessage('Admin invite code is required')
-    .bail()
-    .trim()
-    .notEmpty().withMessage('Admin invite code is required')
-    .isLength({ max: 200 }).withMessage('Admin invite code is too long'),
+    .matches(/\d/).withMessage('Password must contain a number'),
 ];
 
 const loginRules = [
@@ -43,4 +30,4 @@ const loginRules = [
   body('password').isString().notEmpty().withMessage('Password is required'),
 ];
 
-module.exports = { registerRules, adminRegisterRules, loginRules };
+module.exports = { registerRules, loginRules };

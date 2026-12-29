@@ -10,7 +10,7 @@
 ![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)
 ![Vercel](https://img.shields.io/badge/Vercel-000000?logo=vercel&logoColor=white)
 ![Render](https://img.shields.io/badge/Render-46E3B7?logo=render&logoColor=black)
-![Tests](https://img.shields.io/badge/tests-324_passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-319_passing-brightgreen)
 
 Patrigamini is a low-latency train reservation platform built with the MERN stack. It has a route planner based on Dijkstra's algorithm, AI search in plain English, and bookings that never sell the same seat twice.
 
@@ -105,7 +105,7 @@ The AI (an open model on Groq) turns it into stations, date, class, passengers a
 
 Passwords are hashed with bcrypt, sessions use secure httpOnly cookies, and passengers can only see their own bookings.
 
-**Only the server owner decides who becomes an admin.** An admin account can be created only with the secret admin code set on the server (`ADMIN_INVITE_CODE`). Passenger sign-up can never create an admin, and without the code set, admin sign-up is switched off.
+**Admin accounts can't be created from the website.** The admin portal has sign-in only: admins use the credentials they are given (in this project, created by the seed script). Passenger sign-up always creates a passenger, whatever the request says.
 
 ## Screenshots
 
@@ -180,8 +180,6 @@ cd client && npm run dev      # terminal 2: app on http://localhost:5173
 | Passenger | http://localhost:5173/login | `demo@patrigamini.com` | `Demo@1234` |
 | Admin | http://localhost:5173/admin/login | `admin@patrigamini.com` | `Admin@1234` |
 
-New admin accounts are created at `/admin/register` with the admin code from `ADMIN_INVITE_CODE` (see `server/.env.example`). Without it, admin sign-up is off.
-
 Try **Delhi → Mumbai**, or **Udaipur → Bengaluru** (and back) for journeys with changes. Trains numbered 065xx are **simulated** and labelled so in the planner: their timetables and fares are invented.
 
 ## Run with Docker
@@ -206,7 +204,7 @@ The live demo runs on two free services, each building its own folder of this re
 | API | Render (Node) | `server` | Build `npm ci --omit=dev`, start `npm start`, health check `/api/health` |
 | Database | MongoDB Atlas | | Network access must allow Render's addresses |
 
-On Render, set `NODE_ENV=production`, `MONGO_URI`, `JWT_SECRET`, and optionally `GROQ_API_KEY` and `ADMIN_INVITE_CODE`. Vercel needs no secrets: `client/vercel.json` forwards every `/api` request to the API on Render. To the browser, website and API are one site, so the login cookies work in every browser, Safari included. The same file sends every other address to the React app, so refreshing any page works.
+On Render, set `NODE_ENV=production`, `MONGO_URI`, `JWT_SECRET`, and optionally `GROQ_API_KEY`. Vercel needs no secrets: `client/vercel.json` forwards every `/api` request to the API on Render. To the browser, website and API are one site, so the login cookies work in every browser, Safari included. The same file sends every other address to the React app, so refreshing any page works.
 
 Every push to `main` deploys again automatically: Vercel rebuilds the website, and Render rebuilds the API when something in `server/` changed.
 
@@ -214,7 +212,7 @@ Every push to `main` deploys again automatically: Vercel rebuilds the website, a
 
 ```bash
 cd server
-npm test                        # 324 tests, no database needed
+npm test                        # 319 tests, no database needed
 npm run concurrency             # 10 bookings at once for 2 seats (API must be running)
 npm run concurrency:journeys    # 30 journeys at once for 5 seats (API must be running)
 ```
@@ -244,7 +242,6 @@ npm run concurrency:journeys    # 30 journeys at once for 5 seats (API must be r
 ## Known limitations
 
 - No payments, waitlist, seat numbers or password reset
-- One admin code for everyone: anyone who has it can create an admin, so change it on Render if it leaks
 - A booking is cancelled for all its passengers, and a journey for all its trains
 - A login token stays valid until it expires, even after logout
 - Deactivate a train before changing its stations: a booking made at that same moment could keep the old route

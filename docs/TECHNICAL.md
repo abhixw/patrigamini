@@ -138,8 +138,6 @@ All responses are `{ success: true, data }` or `{ success: false, error: { messa
 | POST | `/api/auth/login` | Public | Passenger login (sets `patrigamini_user` cookie) | 400, 401, 429 |
 | POST | `/api/auth/logout` | Public | Clear the passenger session | |
 | GET | `/api/auth/me` | Public | Current passenger, or `null` | |
-| GET | `/api/admin/auth/register` | Public | Whether admin sign-up is on: `{ enabled }` (never the code) | |
-| POST | `/api/admin/auth/register` | Public + admin code | Create an admin account (needs `inviteCode` = `ADMIN_INVITE_CODE`) and log in to the admin portal | 400, 403 sign-up off or wrong code, 409 email in use, 429 |
 | POST | `/api/admin/auth/login` | Public | Admin login (sets `patrigamini_admin` cookie) | 400, 401, 429 |
 | POST | `/api/admin/auth/logout` | Public | Clear the admin session | |
 | GET | `/api/admin/auth/me` | Public | Current admin, or `null` | |
@@ -355,7 +353,7 @@ Both rows use the same network and the same queries, and both found the same num
 
 - **httpOnly cookies, not localStorage.** Page JavaScript can't read the token, so an XSS bug can't steal it. `SameSite=Lax` stops other sites from sending the cookie with a cross-site POST (CSRF), and `Secure` is on in production.
 - **Passwords** are hashed with bcrypt (cost 10). Login gives the same "Invalid email or password" for an unknown email, a wrong password and the wrong portal, and takes the same time either way (a dummy hash is compared when the email doesn't exist), so it doesn't reveal which emails are registered or which accounts are admins. Login and register are rate-limited to 10 per minute per client.
-- **Admin accounts need the server's admin code.** The passenger sign-up always creates a `user`, whatever the request body says. Admins come from `npm run seed` or from the admin sign-up at `/admin/register`, which only works when the server has `ADMIN_INVITE_CODE` set (16+ characters) and the visitor enters that code. Without the variable, admin sign-up is off. The code is checked first, compared in constant time, so a wrong code gets `403` without revealing whether the email is registered. An existing passenger email is never turned into an admin (`409`).
+- **No admin sign-up.** The admin portal has sign-in only. Registration always creates a `user`, whatever the request body says. Admins are created by `npm run seed`, standing in for accounts an organisation would hand out.
 - **Booking ownership is in the query.** A user's PNR lookup and cancel run with `{ pnr, user: <their id> }`, so another user's PNR returns `404`, not `403` (a 403 would confirm the PNR exists). The owner of a new booking always comes from the session, never from the request body.
 - **The client guards are only for convenience.** `RequireUser` / `RequireAdmin` send signed-out visitors to the right login page and back afterwards (`?next=` is checked so it can't redirect to another site). The real protection is the server check on every API call. If a session expires while a page is open, the first `401` makes the app re-check and show the login page.
 
@@ -452,7 +450,7 @@ To try it: search **Delhi → Mumbai** for a Saturday (the daily Rajdhani and th
 
 ```bash
 cd server
-npm test                 # 324 tests: in-memory MongoDB, fake Redis, mocked AI model (no real services, no API cost)
+npm test                 # 319 tests: in-memory MongoDB, fake Redis, mocked AI model (no real services, no API cost)
 npm run concurrency      # needs the API running; proves no overbooking (uses a temporary signed-in user)
 npm run concurrency:journeys  # needs the API running and a replica set; journeys are all or nothing, with timings
 npm run bench            # needs the API running; p50/p95/p99 latency per operation + throughput
@@ -469,7 +467,7 @@ search → Book redirects to login → wrong password → login returns to the b
 ## Known limitations and future improvements
 
 - **Sessions can't be revoked early:** logout deletes the cookie, but a copied token stays valid until it expires (7 days for passengers, 8 hours for admins). Short-lived access tokens with refresh tokens, or a server-side session store, would fix this.
-- **No password reset, email verification or account settings** yet. The admin code (`ADMIN_INVITE_CODE`) is shared and never expires: anyone who has it can create an admin, so change it when it may have leaked. Admins can't yet be removed or given narrower roles from the portal.
+- **No password reset, email verification or account settings** yet; admins can only be added through the seed script.
 - **No waitlist, RAC or payments.** A sold-out class simply cannot be booked.
 - **A journey is cancelled as a whole:** dropping one of its trains is not possible, and changing a journey means cancelling it and booking again.
 - **Changing a train's stations** is checked against upcoming bookings just before it is saved. A booking made in that instant could still refer to the old route, so change a route when the train is deactivated.
