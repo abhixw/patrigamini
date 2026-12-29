@@ -38,20 +38,9 @@ const adminRegisterRules = [
     .isLength({ max: 200 }).withMessage('Admin invite code is too long'),
 ];
 
-// Admin invites: the admin enters an email; the new admin opens the link and sets a
-// name and password. The token is 43 characters (32 random bytes, base64url).
-const inviteRules = [email()];
-const inviteToken = () =>
-  body('token')
-    .isString().withMessage('The invite link is incomplete')
-    .bail()
-    .isLength({ min: 20, max: 100 }).withMessage('The invite link is incomplete');
-const checkInviteRules = [inviteToken()];
-const acceptInviteRules = [inviteToken(), name(), newPassword()];
-
 const loginRules = [
   email(),
   body('password').isString().notEmpty().withMessage('Password is required'),
 ];
 
-module.exports = { registerRules, adminRegisterRules, inviteRules, checkInviteRules, acceptInviteRules, loginRules };
+module.exports = { registerRules, adminRegisterRules, loginRules };

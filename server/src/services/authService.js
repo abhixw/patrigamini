@@ -69,4 +69,4 @@ const login = async ({ email, password }, portal) => {
   return user;
 };
 
-module.exports = { createAccount, register, registerAdmin, adminSignupEnabled, login, hashPassword };
+module.exports = { register, registerAdmin, adminSignupEnabled, login, hashPassword };

@@ -10,7 +10,7 @@
 ![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)
 ![Vercel](https://img.shields.io/badge/Vercel-000000?logo=vercel&logoColor=white)
 ![Render](https://img.shields.io/badge/Render-46E3B7?logo=render&logoColor=black)
-![Tests](https://img.shields.io/badge/tests-332_passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-324_passing-brightgreen)
 
 Patrigamini is a low-latency train reservation platform built with the MERN stack. It has a route planner based on Dijkstra's algorithm, AI search in plain English, and bookings that never sell the same seat twice.
 
@@ -98,14 +98,14 @@ The AI (an open model on Groq) turns it into stations, date, class, passengers a
 
 | Passengers | Admins |
 |---|---|
-| Register, log in and search | Separate login and dark dashboard; invite new admins with one-time links |
+| Register, log in and search | Separate login and dark dashboard |
 | Book 1 to 6 people, with live seats and fares | Bookings, revenue and top trains |
 | PNR status, My bookings and cancellation | Add and edit trains, stop by stop |
 | Works on phone, tablet and desktop | Passenger chart for any train and date |
 
 Passwords are hashed with bcrypt, sessions use secure httpOnly cookies, and passengers can only see their own bookings.
 
-**New admins join by invite, as in real companies.** An admin enters an email on the Admins page and sends the one-time link. The link works once, only for that email, and for 48 hours, and it can be revoked. Only a hash of the link's secret is stored, and the secret never appears in any server log.
+**Only the server owner decides who becomes an admin.** An admin account can be created only with the secret admin code set on the server (`ADMIN_INVITE_CODE`). Passenger sign-up can never create an admin, and without the code set, admin sign-up is switched off.
 
 ## Screenshots
 
@@ -118,8 +118,6 @@ Passwords are hashed with bcrypt, sessions use secure httpOnly cookies, and pass
 | ![Journey confirmed](docs/screenshots/05-journey-confirmed.png) | ![My bookings](docs/screenshots/06-my-bookings.png) |
 | **Admin dashboard** | **Admin: edit a route stop by stop** |
 | ![Admin dashboard](docs/screenshots/07-admin-dashboard.png) | ![Stops editor](docs/screenshots/08-admin-stops-editor.png) |
-| **Admin: invite a new admin with a one-time link** | |
-| ![Admin invites](docs/screenshots/09-admin-invites.png) | |
 
 | Phone: home | Phone: planner | Phone: booked journey |
 |---|---|---|
@@ -182,7 +180,7 @@ cd client && npm run dev      # terminal 2: app on http://localhost:5173
 | Passenger | http://localhost:5173/login | `demo@patrigamini.com` | `Demo@1234` |
 | Admin | http://localhost:5173/admin/login | `admin@patrigamini.com` | `Admin@1234` |
 
-New admins join by invite: on the **Admins** page, enter their email and send them the one-time link (it works once, for that email only, for 48 hours). Optionally, `ADMIN_INVITE_CODE` (see `server/.env.example`) also turns on sign-up at `/admin/register` with a shared code.
+New admin accounts are created at `/admin/register` with the admin code from `ADMIN_INVITE_CODE` (see `server/.env.example`). Without it, admin sign-up is off.
 
 Try **Delhi → Mumbai**, or **Udaipur → Bengaluru** (and back) for journeys with changes. Trains numbered 065xx are **simulated** and labelled so in the planner: their timetables and fares are invented.
 
@@ -216,7 +214,7 @@ Every push to `main` deploys again automatically: Vercel rebuilds the website, a
 
 ```bash
 cd server
-npm test                        # 332 tests, no database needed
+npm test                        # 324 tests, no database needed
 npm run concurrency             # 10 bookings at once for 2 seats (API must be running)
 npm run concurrency:journeys    # 30 journeys at once for 5 seats (API must be running)
 ```
@@ -246,7 +244,7 @@ npm run concurrency:journeys    # 30 journeys at once for 5 seats (API must be r
 ## Known limitations
 
 - No payments, waitlist, seat numbers or password reset
-- Invite links are copied and sent by hand: the server doesn't send emails
+- One admin code for everyone: anyone who has it can create an admin, so change it on Render if it leaks
 - A booking is cancelled for all its passengers, and a journey for all its trains
 - A login token stays valid until it expires, even after logout
 - Deactivate a train before changing its stations: a booking made at that same moment could keep the old route

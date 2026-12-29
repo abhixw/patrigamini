@@ -1459,53 +1459,6 @@ tr:last-child td {
   color: var(--color-muted);
 }
 
-.badge-warning {
-  background: #fef3c7;
-  color: #92400e;
-}
-
-/* Admins page: the one-time invite link with its Copy button */
-.invite-form {
-  display: flex;
-  gap: var(--space-3);
-  align-items: flex-start;
-  flex-wrap: wrap;
-}
-
-.invite-form .field {
-  flex: 1 1 260px;
-  margin-bottom: 0;
-}
-
-.invite-form .btn {
-  margin-top: 1.7rem; /* line up with the input, below its label */
-}
-
-.invite-form + .alert,
-.invite-form + * + .alert {
-  margin-top: var(--space-4);
-}
-
-@media (max-width: 640px) {
-  .invite-form .btn {
-    margin-top: 0;
-    width: 100%;
-  }
-}
-
-.invite-link-row {
-  display: flex;
-  gap: var(--space-2);
-  margin: var(--space-2) 0;
-}
-
-.invite-link-row input {
-  flex: 1;
-  min-width: 0;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.85rem;
-}
-
 .alert {
   border-radius: var(--radius-sm);
   padding: var(--space-3) var(--space-4);

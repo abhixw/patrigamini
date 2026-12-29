@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { safeNext } from '../../utils/redirect';
 
 // The admin portal has its own login page, outside the passenger site's layout.
-// New admins sign up at /admin/register with the server's invite code.
+// New admins sign up at /admin/register with the server's ADMIN_INVITE_CODE.
 export default function AdminLogin() {
   const { admin, loginAdmin } = useAuth();
   const [params] = useSearchParams();
@@ -34,9 +34,7 @@ export default function AdminLogin() {
           <p className="hint auth-demo">Demo admin: admin@patrigamini.com / Admin@1234</p>
         )}
         <p className="auth-switch">
-          Got an invite link from an admin? Just open it.
-          <br />
-          Have the shared invite code? <Link to="/admin/register">Sign up</Link>
+          Have the admin invite code? <Link to="/admin/register">Sign up</Link>
         </p>
         <p className="auth-switch">
           <Link to="/">← Back to Patrigamini</Link>

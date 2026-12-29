@@ -36,8 +36,7 @@ export default function AdminRegister() {
         </div>
         <h1>Create an admin account</h1>
         <p className="subtitle">
-          For railway staff. Got an invite link from an admin? Open that link instead. Otherwise you need
-          the admin invite code from the person who runs this server.
+          For railway staff. You need the admin invite code from the person who runs this server.
         </p>
         {enabled === false && (
           <div className="alert alert-error" role="alert">

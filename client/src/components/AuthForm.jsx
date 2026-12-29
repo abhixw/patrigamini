@@ -30,18 +30,16 @@ const validate = (values, isRegister, withInviteCode) => {
 // Login and register form, used by the user portal and the admin portal.
 // onSubmit receives { name?, email, password, inviteCode? } and throws the API error on failure.
 // withInviteCode adds the admin invite code field (admin sign-up only).
-// fixedEmail shows an email that can't be changed (an invite is for one email only).
 export default function AuthForm({
   mode = 'login',
   submitLabel,
   onSubmit,
   idPrefix = 'auth',
   withInviteCode = false,
-  fixedEmail,
   disabled = false,
 }) {
   const isRegister = mode === 'register';
-  const [values, setValues] = useState({ name: '', email: fixedEmail || '', password: '', confirm: '', inviteCode: '' });
+  const [values, setValues] = useState({ name: '', email: '', password: '', confirm: '', inviteCode: '' });
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -84,19 +82,8 @@ export default function AuthForm({
           <input autoComplete="name" value={values.name} onChange={update('name')} />
         </Field>
       )}
-      <Field
-        id={id('email')}
-        label="Email"
-        error={errors.email}
-        hint={fixedEmail ? 'This invite is for this email only' : undefined}
-      >
-        <input
-          type="email"
-          autoComplete="email"
-          value={values.email}
-          onChange={update('email')}
-          readOnly={Boolean(fixedEmail)}
-        />
+      <Field id={id('email')} label="Email" error={errors.email}>
+        <input type="email" autoComplete="email" value={values.email} onChange={update('email')} />
       </Field>
       <Field
         id={id('password')}

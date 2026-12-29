@@ -46,9 +46,6 @@ export default function AdminLayout() {
           <NavLink to="/admin/bookings" className={linkClass}>
             Passenger chart
           </NavLink>
-          <NavLink to="/admin/team" className={linkClass}>
-            Admins
-          </NavLink>
         </nav>
 
         <div className="admin-account">
