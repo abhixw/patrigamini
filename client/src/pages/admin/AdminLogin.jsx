@@ -34,7 +34,9 @@ export default function AdminLogin() {
           <p className="hint auth-demo">Demo admin: admin@patrigamini.com / Admin@1234</p>
         )}
         <p className="auth-switch">
-          New staff member? <Link to="/admin/register">Create an admin account</Link>
+          Got an invite link from an admin? Just open it.
+          <br />
+          Have the shared invite code? <Link to="/admin/register">Sign up</Link>
         </p>
         <p className="auth-switch">
           <Link to="/">← Back to Patrigamini</Link>
