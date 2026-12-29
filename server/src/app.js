@@ -77,8 +77,10 @@ if (process.env.NODE_ENV === 'production' && fs.existsSync(clientDist)) {
       },
     })
   );
-  // Every non-API path is a React route: send the app and let React Router handle it.
-  app.get(/^\/(?!api(\/|$)).*/, (req, res) => {
+  // Every other path is a React route: send the app and let React Router handle it.
+  // Not /api (JSON 404s) and not /assets: a file from an older build must get a real 404,
+  // not index.html, so the app can notice and reload instead of failing on HTML.
+  app.get(/^\/(?!api(\/|$)|assets\/).*/, (req, res) => {
     res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(path.join(clientDist, 'index.html'));
   });
