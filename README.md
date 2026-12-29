@@ -8,9 +8,13 @@
 ![Node.js](https://img.shields.io/badge/Node.js-5FA04E?logo=nodedotjs&logoColor=white)
 ![Redis](https://img.shields.io/badge/Redis-FF4438?logo=redis&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-319_passing-brightgreen)
+![Vercel](https://img.shields.io/badge/Vercel-000000?logo=vercel&logoColor=white)
+![Render](https://img.shields.io/badge/Render-46E3B7?logo=render&logoColor=black)
+![Tests](https://img.shields.io/badge/tests-332_passing-brightgreen)
 
 Patrigamini is a low-latency train reservation platform built with the MERN stack. It has a route planner based on Dijkstra's algorithm, AI search in plain English, and bookings that never sell the same seat twice.
+
+**Live demo: [patrigamini.vercel.app](https://patrigamini.vercel.app)**. The free backend sleeps when nobody uses it, so the first page can take up to a minute to load.
 
 ## The problem
 
@@ -101,6 +105,8 @@ The AI (an open model on Groq) turns it into stations, date, class, passengers a
 
 Passwords are hashed with bcrypt, sessions use secure httpOnly cookies, and passengers can only see their own bookings.
 
+**New admins join by invite, as in real companies.** An admin enters an email on the Admins page and sends the one-time link. The link works once, only for that email, and for 48 hours, and it can be revoked. Only a hash of the link's secret is stored, and the secret never appears in any server log.
+
 ## Screenshots
 
 | Search in plain English | Route planner: Udaipur to Bengaluru |
@@ -112,6 +118,8 @@ Passwords are hashed with bcrypt, sessions use secure httpOnly cookies, and pass
 | ![Journey confirmed](docs/screenshots/05-journey-confirmed.png) | ![My bookings](docs/screenshots/06-my-bookings.png) |
 | **Admin dashboard** | **Admin: edit a route stop by stop** |
 | ![Admin dashboard](docs/screenshots/07-admin-dashboard.png) | ![Stops editor](docs/screenshots/08-admin-stops-editor.png) |
+| **Admin: invite a new admin with a one-time link** | |
+| ![Admin invites](docs/screenshots/09-admin-invites.png) | |
 
 | Phone: home | Phone: planner | Phone: booked journey |
 |---|---|---|
@@ -125,7 +133,7 @@ Passwords are hashed with bcrypt, sessions use secure httpOnly cookies, and pass
 | Backend | Node.js, Express, express-validator, JWT, bcrypt |
 | Database | MongoDB, Mongoose |
 | Speed and AI (optional) | Redis, Groq API |
-| Deployment | Docker, Docker Compose |
+| Deployment | Vercel (website), Render (API), MongoDB Atlas, Docker, Docker Compose |
 | Testing | Jest, Supertest, Postman |
 
 ## Architecture
@@ -190,11 +198,25 @@ docker compose exec app node seed.js                # sample data and demo accou
 
 Open **http://localhost:5050** in Chrome or Firefox (Safari doesn't keep the login without HTTPS). Use the demo accounts above. `docker compose down` stops everything and keeps the data.
 
+## Deployment
+
+The live demo runs on two free services, each building its own folder of this repository:
+
+| Part | Service | Folder | Settings |
+|---|---|---|---|
+| Website | Vercel | `client` | Vite preset, no environment variables |
+| API | Render (Node) | `server` | Build `npm ci --omit=dev`, start `npm start`, health check `/api/health` |
+| Database | MongoDB Atlas | | Network access must allow Render's addresses |
+
+On Render, set `NODE_ENV=production`, `MONGO_URI`, `JWT_SECRET`, and optionally `GROQ_API_KEY` and `ADMIN_INVITE_CODE`. Vercel needs no secrets: `client/vercel.json` forwards every `/api` request to the API on Render. To the browser, website and API are one site, so the login cookies work in every browser, Safari included. The same file sends every other address to the React app, so refreshing any page works.
+
+Every push to `main` deploys again automatically: Vercel rebuilds the website, and Render rebuilds the API when something in `server/` changed.
+
 ## Testing
 
 ```bash
 cd server
-npm test                        # 319 tests, no database needed
+npm test                        # 332 tests, no database needed
 npm run concurrency             # 10 bookings at once for 2 seats (API must be running)
 npm run concurrency:journeys    # 30 journeys at once for 5 seats (API must be running)
 ```
@@ -224,6 +246,7 @@ npm run concurrency:journeys    # 30 journeys at once for 5 seats (API must be r
 ## Known limitations
 
 - No payments, waitlist, seat numbers or password reset
+- Invite links are copied and sent by hand: the server doesn't send emails
 - A booking is cancelled for all its passengers, and a journey for all its trains
 - A login token stays valid until it expires, even after logout
 - Deactivate a train before changing its stations: a booking made at that same moment could keep the old route
